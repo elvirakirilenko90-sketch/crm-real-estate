@@ -1400,6 +1400,8 @@ function Feed({posts,setPosts,role,currentProfile,lang,users}) {
   const [feedView,setFeedView] = useStorage("feed_view","wide"); // компьютер: «Широко» — пост на всю ширину, «Сетка» — колонки
   const isTech = role === "Администратор тех отдел";
   const canPublish = isTech || role === "Администратор директор"; // публиковать в ленте: тех. отдел и директор (01.12)
+  // редактировать/удалять: тех. отдел — любые посты, директор — только свои
+  const canManage = post => isTech || (canPublish && !!post && !!post.authorId && String(post.authorId) === String(currentProfile?.id || ""));
   const [open,setOpen] = useState(false);
   const [draft,setDraft] = useState({text:"",kind:"Фото",file:""});
   const [fileObj,setFileObj] = useState(null);
@@ -1470,6 +1472,7 @@ function Feed({posts,setPosts,role,currentProfile,lang,users}) {
 
     setPosts(prev => [{
       id: String(news.id),
+      authorId: news.author_id != null ? String(news.author_id) : "",
       author: "Администратор",
       date: news.created_at ? new Date(news.created_at).toLocaleString() : new Date().toLocaleString(),
       text: news.content || "",
@@ -1496,7 +1499,7 @@ function Feed({posts,setPosts,role,currentProfile,lang,users}) {
   };
 
   const deletePost = async (post) => {
-    if (!isTech) return;
+    if (!canManage(post)) return;
     if (!window.confirm("Удалить публикацию?")) return;
     await supabase.from("news_media").delete().eq("news_id", Number(post.id));
     await supabase.from("comments").delete().eq("news_id", Number(post.id));
@@ -1592,11 +1595,11 @@ function Feed({posts,setPosts,role,currentProfile,lang,users}) {
     </div>}
 
     {visiblePosts.length===0 && <div className="card igEmpty">{tr(lang,"За выбранный период публикаций нет.")}</div>}
-    {visiblePosts.map(post=><FeedPost key={post.id} post={post} isTech={isTech} lang={lang}
+    {visiblePosts.map(post=><FeedPost key={post.id} post={post} isTech={canManage(post)} lang={lang}
       onLike={toggleLike} onEdit={setEditPost} onDelete={deletePost} onOpenMedia={setViewer}
       commentValue={commentText[post.id]} onCommentChange={v=>setCommentText(prev=>({...prev,[post.id]:v}))} onComment={addComment}/>)}
 
-    {editPost && isTech && <Modal onClose={()=>setEditPost(null)} wide>
+    {editPost && canManage(editPost) && <Modal onClose={()=>setEditPost(null)} wide>
       <div className="row"><h2>Редактировать публикацию</h2><button className="icon" onClick={()=>setEditPost(null)}>×</button></div>
       <textarea className="input" value={editPost.text || ""} onChange={e=>setEditPost({...editPost,text:e.target.value})}/>
       <Button className="full" onClick={saveEdit}>Сохранить изменения</Button>
@@ -12024,6 +12027,7 @@ export default function App(){
     return {
       id: String(row.id),
       agency_id: row.agency_id ? String(row.agency_id) : "",
+      authorId: row.author_id != null ? String(row.author_id) : "", // кто опубликовал (users.id) — директор правит только свои посты
       author: row.source_name || "Администратор", // у постов из источников — название, заданное администратором
       date: row.created_at ? new Date(row.created_at).toLocaleString() : new Date().toLocaleString(),
       text: row.content || row.title || "",
