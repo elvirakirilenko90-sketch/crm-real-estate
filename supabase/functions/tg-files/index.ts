@@ -1,6 +1,6 @@
-// tg-files v3 (01.12.2026; v3: webp не превращается в стикер; v2: пауза между отправками — у Telegram лимит ~20 сообщений в минуту в канал, retry_after при 429) — хранение файлов CRM в закрытом Telegram-канале (решение владельца).
+// tg-files v4 (01.12.2026; v4: после копирования файла ленты ссылка в CRM переключается на /api/f; v3: webp не превращается в стикер; v2: пауза между отправками — у Telegram лимит ~20 сообщений в минуту в канал, retry_after при 429) — хранение файлов CRM в закрытом Telegram-канале (решение владельца).
 // Шаг 1 (этот файл): копирование файлов ленты новостей и презентаций из Supabase Storage в канал, с проверкой.
-// Ничего не удаляет и ссылки в CRM не меняет — это следующие шаги, после подтверждения владельца.
+// Из Supabase ничего не удаляет (только по команде владельца «чисть»).
 // Секрет: TG_FILES_BOT_TOKEN (Supabase → Edge Functions → Secrets). Ключ вызова: crm_private_settings.tg_files_key.
 //   GET ?a=setup&key=…            — проверить бота, найти канал (по последнему посту в канале), сохранить tg_files_chat_id
 //   GET ?a=copy&key=…&limit=5     — скопировать до N файлов, ещё не скопированных (до 20 МБ), и проверить копии
@@ -80,6 +80,16 @@ Deno.serve(async (req) => {
         const g: any = await tg("getFile", { file_id: d.file_id });
         const verified = !!g?.ok && (!f.size || !g.result.file_size || Number(g.result.file_size) === Number(f.size));
         await db.from("tg_files").insert({ bucket: f.bucket, path: f.path, size: f.size, mime: f.mime, file_id: d.file_id, file_unique_id: d.file_unique_id, message_id: m.message_id, verified });
+        // лента новостей: сразу переключаем ссылку в CRM на копию в Telegram (старая ссылка — в tg_files_url_backup)
+        if (verified && f.bucket === "news-media") {
+          const oldUrl = `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/news-media/${f.path}`, newUrl = `https://crm-real-estate-qcco.vercel.app/api/f?p=news-media/${f.path}`;
+          const { data: rows } = await db.from("news_media").select("id").eq("media_url", oldUrl);
+          for (const x of rows || []) {
+            await db.from("tg_files_url_backup").insert({ tbl: "news_media", row_id: x.id, col: "media_url", old_value: oldUrl, new_value: newUrl });
+            await db.from("news_media").update({ media_url: newUrl }).eq("id", x.id);
+          }
+          if ((rows || []).length) await db.from("tg_files").update({ urls_rewritten: true }).eq("bucket", f.bucket).eq("path", f.path);
+        }
         out.push({ path: `${f.bucket}/${f.path}`, size: f.size, verified });
       } catch (e) { out.push({ path: `${f.bucket}/${f.path}`, error: (e as Error).message }); }
     }
