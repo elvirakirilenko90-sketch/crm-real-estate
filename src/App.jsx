@@ -1399,6 +1399,7 @@ function FeedPost({post, isTech, lang, onLike, onEdit, onDelete, onOpenMedia, co
 function Feed({posts,setPosts,role,currentProfile,lang,users}) {
   const [feedView,setFeedView] = useStorage("feed_view","wide"); // компьютер: «Широко» — пост на всю ширину, «Сетка» — колонки
   const isTech = role === "Администратор тех отдел";
+  const canPublish = isTech || role === "Администратор директор"; // публиковать в ленте: тех. отдел и директор (01.12)
   const [open,setOpen] = useState(false);
   const [draft,setDraft] = useState({text:"",kind:"Фото",file:""});
   const [fileObj,setFileObj] = useState(null);
@@ -1563,21 +1564,21 @@ function Feed({posts,setPosts,role,currentProfile,lang,users}) {
     return <Media kind={post.kind} name={file} onOpen={setViewer}/>;
   };
 
-  return <main className="screen"><BirthdayBanner users={users} currentProfile={currentProfile} onCongratulate={!isTech ? null : name=>{setDraft(d=>({...d,text:`С днём рождения, ${name}! 🎉`,kind:"Текст"}));setOpen(true);}}/><div className={cn("feedList igFeed", feedView==="grid" ? "view-grid" : "view-wide")}>
+  return <main className="screen"><BirthdayBanner users={users} currentProfile={currentProfile} onCongratulate={!canPublish ? null : name=>{setDraft(d=>({...d,text:`С днём рождения, ${name}! 🎉`,kind:"Текст"}));setOpen(true);}}/><div className={cn("feedList igFeed", feedView==="grid" ? "view-grid" : "view-wide")}>
     <div className="igTopBar">
       <h2>{tr(lang,"Лента")}</h2>
       <div className="igViewToggle" role="group" aria-label={tr(lang,"Вид ленты")}>
         <button className={cn(feedView==="wide"&&"on")} onClick={()=>setFeedView("wide")}>▭ {tr(lang,"Широко")}</button>
         <button className={cn(feedView==="grid"&&"on")} onClick={()=>setFeedView("grid")}>▦ {tr(lang,"Сетка")}</button>
       </div>
-      {isTech && <button className="igNewBtn" onClick={()=>setOpen(true)}>＋ {tr(lang,"Публикация")}</button>}
+      {canPublish && <button className="igNewBtn" onClick={()=>setOpen(true)}>＋ {tr(lang,"Публикация")}</button>}
     </div>
     <div className="igFilters">
       {[["all","Все"],["day","День"],["week","Неделя"],["month","Месяц"],["custom","Период"]].map(([id,label])=><button key={id} className={cn(dateMode===id&&"on")} onClick={()=>setDateMode(id)}>{tr(lang,label)}</button>)}
     </div>
     {dateMode==="custom"&&<div className="card igPeriod"><div className="grid2"><Field label={tr(lang,"Дата от")}><input className="input" type="date" value={dateFrom} onChange={e=>setDateFrom(e.target.value)}/></Field><Field label={tr(lang,"Дата до")}><input className="input" type="date" value={dateTo} onChange={e=>setDateTo(e.target.value)}/></Field></div></div>}
 
-    {open && isTech && <div className="card composer">
+    {open && canPublish && <div className="card composer">
       <div className="row"><h2>Новая публикация</h2><button className="icon" onClick={()=>setOpen(false)}>×</button></div>
       <textarea className="input" placeholder="Текст публикации..." value={draft.text} onChange={e=>setDraft({...draft,text:e.target.value})}/>
       <div className="grid4">{["Фото","Видео","Файл","Ссылка"].map(k=><Button key={k} variant={draft.kind===k ? "primary" : "soft"} onClick={()=>{setDraft({...draft,kind:k,file:""});setFileObj(null);}}>{k}</Button>)}</div>
@@ -12238,6 +12239,12 @@ export default function App(){
   }
 
   const visibleLeads = leads.filter(isMyLead);
+  // раздел «Лиды»: директору — только его клиенты (решение владельца 01.12). Чужого клиента он открывает из «Помощь менеджерам» —
+  // там список по-прежнему по всем лидам агентства. Остальные разделы (аналитика, календарь и т.д.) не меняются.
+  const ownLeadsForDirector = role === "Администратор директор"
+    ? visibleLeads.filter(l => { const me = String(profileEmail || "").trim().toLowerCase(), nm = String(profileName || "").trim().toLowerCase();
+        return (!!me && String(l.manager_email || "").trim().toLowerCase() === me) || (!!nm && String(l.manager || "").trim().toLowerCase() === nm); })
+    : visibleLeads;
   // открыть карточку клиента по номеру (из загрузки лидов и из пометки «дубль»)
   const openLeadById = (id) => { const l = leads.find(x => String(x.id) === String(id)); if (l) setLead(l); else alert("Карточка клиента не найдена"); };
   const currentAgency = agencies.find(a => String(a.id) === String(currentProfile?.agency_id));
@@ -12265,7 +12272,7 @@ export default function App(){
         <HelpAlerts help={help} setHelp={setHelp} leads={leads} currentProfile={currentProfile} role={role} lang={lang} onOpenLead={setLead} setPage={setPage}/>
         {page==="home"&&<Home leads={visibleLeads} events={visibleEvents} deals={deals} currentProfile={currentProfile} role={role} lang={lang} setPage={setPage} onOpenLead={setLead} agency={currentAgency} agencyName={agencyName} onAgencyLogo={url=>setAgencies(prev=>prev.map(a=>String(a.id)===String(currentProfile?.agency_id)?{...a,logo_url:url}:a))} theme={theme} setTheme={setTheme} om={om} onOpenMatches={()=>setOmList(true)}/>}
         {page==="feed"&&<Feed posts={posts} setPosts={setPosts} role={role} currentProfile={currentProfile} lang={lang} users={users}/>} 
-        {page==="clients"&&<LeadsHub leads={visibleLeads} setLeads={setLeads} onOpen={setLead} currentProfile={currentProfile} role={role} users={users} lang={lang} om={om}/>} 
+        {page==="clients"&&<LeadsHub leads={ownLeadsForDirector} setLeads={setLeads} onOpen={setLead} currentProfile={currentProfile} role={role} users={users} lang={lang} om={om}/>} 
         {page==="calendar"&&<Calendar events={visibleEvents} setEvents={setEvents} leads={visibleLeads} setLeads={setLeads} onOpenLead={setLead} currentProfile={currentProfile} role={role} lang={lang} properties={properties} users={users}/>} 
         {page==="properties"&&<Properties properties={properties} setProperties={setProperties} onOpen={setProperty} users={users} currentProfile={currentProfile} lang={lang} agencyName={agencyName} theme={theme} leads={visibleLeads} recordActivity={recordManagerActivity}/>}   
         {page==="deals"&&<Deals leads={visibleLeads} properties={properties} currentProfile={currentProfile} role={role} lang={lang} dealsState={[deals,setDeals,dealsLoaded]}/>} 
