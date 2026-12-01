@@ -25,10 +25,16 @@ export default async function handler(req, res) {
     if (!row || !TOKEN) return res.redirect(302, fallback);
     const g = await (await fetch(`https://api.telegram.org/bot${TOKEN}/getFile?file_id=${encodeURIComponent(row.file_id)}`)).json();
     if (!g?.ok) return res.redirect(302, fallback);
-    const f = await fetch(`https://api.telegram.org/file/bot${TOKEN}/${g.result.file_path}`);
-    if (!f.ok || !f.body) return res.redirect(302, fallback);
+    // видео на iPhone (Safari) просит файл кусками (Range) — передаём запрос куска в Telegram и отдаём 206
+    const range = req.headers.range;
+    const f = await fetch(`https://api.telegram.org/file/bot${TOKEN}/${g.result.file_path}`, range ? { headers: { Range: range } } : {});
+    if (!(f.ok || f.status === 206) || !f.body) return res.redirect(302, fallback);
+    res.status(f.status);
     res.setHeader("Content-Type", row.mime || f.headers.get("content-type") || "application/octet-stream");
-    if (g.result.file_size) res.setHeader("Content-Length", String(g.result.file_size));
+    res.setHeader("Accept-Ranges", "bytes");
+    if (f.status === 206 && f.headers.get("content-range")) res.setHeader("Content-Range", f.headers.get("content-range"));
+    const len = f.headers.get("content-length") || (f.status === 200 && g.result.file_size ? String(g.result.file_size) : "");
+    if (len) res.setHeader("Content-Length", len);
     res.setHeader("Cache-Control", "public, max-age=31536000, s-maxage=31536000, immutable");
     res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(path.split("/").pop() || "file")}`);
     Readable.fromWeb(f.body).pipe(res);
