@@ -7,6 +7,7 @@
 // v8 (19.11.2026): Удобний — код «ПК-поверх-стояк» (2-17-6) → план поверху + контур квартири (meta.unit_plans.pk_plans).
 // v9 (19.11.2026): планы по ключу квартиры (meta.unit_plans.by_key, Одеські Традиції): план квартиры + план этажа с контуром;
 //     альтернатива «50% ежемесячного платежа» (row.half) для строк оплаты — из nb_units.calc.alts.
+// v13 (02.12.2026): Times — pk_plans по группам этажей (3–7, 8–15, 16–17), офисы «оф.2-…» тоже.
 // v12 (02.12.2026): рассрочка с % на остаток (row.diff) — поля для убывающего платежа и полного графика; старые подборки дополняются (withDiff).
 // v11 (23.11.2026): by_key → flat_plan с hq (отдельный чёткий план квартиры для вкладки «Квартира»); combo — только запасной вариант.
 // v10 (19.11.2026): если для квартиры есть готовая картинка by_key.combo (nb-plan-compose: сверху план квартиры в хорошем
@@ -74,7 +75,7 @@ function flatPlanOf(p: any) {
 // 3) Удобний (meta.unit_plans.pk_plans): «2-17-6» = ПК 2, этаж 17, стояк 6 → план этажа ПК + контур квартиры стояка.
 const reOk = (s: string) => { try { return new RegExp(s); } catch { return null; } };
 function planFor(u: any, meta: any): { flat_plan?: any; layout?: string | null } | null {
-  const up = meta?.unit_plans || {}; const no = String(u.unit_no || "").trim();
+  const up = meta?.unit_plans || {}; const no = String(u.unit_no || "").trim().replace(/^оф\.?\s*/i, ""); // Times: «оф.2-5-1» → «2-5-1»
   const bk = up.by_key && typeof up.by_key === "object" ? up.by_key[String(u.unit_key || "")] : null;
   // вкладки «Квартира» (чёткий план hq) / «Розташування на поверсі» (план этажа с контуром), как у Одеса Сіті
   if (bk?.img && bk?.d && Array.isArray(bk.box)) return { flat_plan: { img: bk.img, d: bk.d, box: bk.box, w: bk.w, h: bk.h, ...(bk.layout ? { hq: bk.layout } : {}) }, layout: null };
@@ -114,9 +115,12 @@ function withDiff(pay: any, calc: any) {
   let changed = false;
   const rows = pay.rows.map((r: any) => {
     const m = Number(r?.months) || 0, rate = Number(r?.rate) || 0; if (r?.diff || !m || !rate || r?.total == null || r?.first == null) return r;
-    const k = rate / 1200, rest = Number(r.total) + (Number(r.disc) || 0) - (Number(r.first) + (Number(r.disc) || 0)); if (rest <= 0) return r;
+    const k = rate / 1200, first = Number(r.first), tot = Number(r.total);
+    // строка уже посчитана убывающим платежом (итого с процентами) — остаток из первого платежа; иначе итого без процентов
+    const rA = Number(r.monthly) / (1 / m + k), already = Number(r.monthly) > 0 && Math.abs(first + rA + rA * k * (m + 1) / 2 - tot) / tot < 0.01;
+    const rest = already ? rA : tot - first; if (rest <= 0) return r;
     const interest = rest * k * (m + 1) / 2; changed = true;
-    return { ...r, diff: true, rest: Math.round(rest * 100) / 100, monthly: Math.round(rest / m + rest * k), monthly_last: Math.round(rest / m * (1 + k)), interest: Math.round(interest), total: Math.round(Number(r.total) + interest) };
+    return { ...r, diff: true, rest: Math.round(rest * 100) / 100, monthly: Math.round(rest / m + rest * k), monthly_last: Math.round(rest / m * (1 + k)), interest: Math.round(interest), total: Math.round(already ? tot : tot + interest) };
   });
   return changed ? { ...pay, rows } : pay;
 }
