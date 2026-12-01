@@ -286,7 +286,7 @@ function parseWorkbook(buf: Uint8Array, info?: any[]): Unit[] {
 // ---------- расчёт рассрочки ----------
 // Условия ЖК: список вариантов (ПВ / срок / удорожание / % годовых) + общие скидки. Вариант по умолчанию — default_idx.
 type Variant = { first_pct?: number; months?: number; until?: string; markup_m2?: number; markup_pct?: number; annual_rate?: number };
-type Plan = { variants?: Variant[]; default_idx?: number; first_disc_from?: number; first_disc_pct?: number; full_disc_pct?: number; note?: string } & Variant;
+type Plan = { variants?: Variant[]; default_idx?: number; scheme?: string; first_disc_from?: number; first_disc_pct?: number; full_disc_pct?: number; note?: string } & Variant;
 const variantsOf = (p: Plan): Variant[] => Array.isArray(p.variants) && p.variants.length ? p.variants : (p.first_pct != null || p.months || p.until ? [p] : []);
 function monthsUntil(d: string | undefined, now = new Date()): number | null {
   if (!d) return null; const t = new Date(d); if (isNaN(+t)) return null;
@@ -304,10 +304,13 @@ function calc(u: Unit, p: Plan) {
   const disc = p.first_disc_pct && pct >= (Number(p.first_disc_from) || 0) ? first * Number(p.first_disc_pct) / 100 : 0;
   const rest = price - first;
   const r = (Number(v.annual_rate) || 0) / 1200;
-  const monthly = months > 0 && rest > 0 ? (r > 0 ? rest * r / (1 - Math.pow(1 + r, -months)) : rest / months) : null;
+  // p.scheme = "diff": тело долга равными частями, % на остаток — платёж уменьшается; monthly = первый (самый большой) платёж
+  const diff = (p as any).scheme === "diff" && r > 0 && months > 0 && rest > 0;
+  const monthly = months > 0 && rest > 0 ? (diff ? rest / months + rest * r : r > 0 ? rest * r / (1 - Math.pow(1 + r, -months)) : rest / months) : null;
   const R = (x: number | null) => x == null ? null : Math.round(x);
   return { base: R(base), price: R(price), first_pct: pct, first: R(first - disc), first_disc: R(disc), rest: R(rest), months: months || null, monthly: R(monthly),
-    full_price: R(base * (1 - (Number(p.full_disc_pct) || 0) / 100)), variants: vs.length };
+    full_price: R(base * (1 - (Number(p.full_disc_pct) || 0) / 100)), variants: vs.length,
+    ...(diff ? { scheme: "diff", monthly_last: R(rest / months * (1 + r)), interest: R(rest * r * (months + 1) / 2) } : {}) };
 }
 const hasMarkup = (p: Plan) => variantsOf(p).some((v) => v.markup_m2 || v.markup_pct || v.annual_rate);
 

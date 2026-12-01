@@ -2294,6 +2294,9 @@ async function amBuildSelectionPdf({selection, items, currentProfile, agencyName
     // новостройки: планировка квартиры + таблица оплаты (только выбранные менеджером варианты)
     if(d.payment || d.flat_plan) await presNbPage(pages,{pal:pp, agencyName, lang, index:i, total:items.length, label:txt.property,
       title:`${pubClean(d.title) || txt.property} — ${d.payment ? L("планировка и оплата","планування та оплата") : L("планировка","планування")}`, payment:d.payment || null, flatPlan:d.flat_plan || null, layout:d.layout || null});
+    // % годовых на остаток (row.diff) — полный график платежей по каждому выбранному варианту
+    for(const r of (d.payment?.rows||[]).filter(r=>r?.diff).slice(0,3)) await presNbSchedulePage(pages,{pal:pp, agencyName, lang, index:i, total:items.length, label:txt.property,
+      title:`${pubClean(d.title) || txt.property} — ${L("график платежей","графік платежів")}: ${L("ПВ","ПВ")} ${r.pct}%, ${r.months} ${L("мес.","міс.")}`, row:r});
     // альтернатива «50% платежа до сдачи» (row.half) — отдельной страницей с пояснением
     if((d.payment?.rows||[]).some(r=>r?.half)) await presNbHalfPage(pages,{pal:pp, agencyName, lang, index:i, total:items.length, label:txt.property,
       title:`${pubClean(d.title) || txt.property} — ${L("альтернативная рассрочка","альтернативна розстрочка")}`, payment:d.payment});
@@ -4679,7 +4682,7 @@ function presPaymentTable(ctx,{payment,lang,x,y,w,half=false}){
   if(rows.length){
     ctx.save();ctx.shadowColor="rgba(212,160,23,.28)";ctx.shadowBlur=30;ctx.shadowOffsetY=10;ctx.fillStyle=PRES_Y.row;
     if(rows.length<=3){
-      const params=[[L("Первый взнос","Перший внесок"),r=>[usd(r.first),[r.pct?`${r.pct}% ${L("от стоимости","від вартості")}`:"",r.disc?`${L("скидка","знижка")} ${r.disc_pct||""}% −${usd(r.disc)}`:""].filter(Boolean).join(" · ")]],[L("Платёж в месяц","Щомісячний платіж"),r=>r.monthly!=null?[usd(r.monthly),`× ${r.months} ${L("мес.","міс.")}`]:["—",""]],[L("Срок рассрочки","Термін розстрочки"),r=>[term(r),""]],[L("Общая стоимость","Загальна вартість"),r=>[usd(r.total),""]]];
+      const params=[[L("Первый взнос","Перший внесок"),r=>[usd(r.first),[r.pct?`${r.pct}% ${L("от стоимости","від вартості")}`:"",r.disc?`${L("скидка","знижка")} ${r.disc_pct||""}% −${usd(r.disc)}`:""].filter(Boolean).join(" · ")]],[L("Платёж в месяц","Щомісячний платіж"),r=>r.monthly!=null?(r.diff?[`${usd(r.monthly)} → ${usd(r.monthly_last)}`,`× ${r.months} ${L("мес.","міс.")} · ${L("платёж уменьшается","платіж зменшується")}`]:[usd(r.monthly),`× ${r.months} ${L("мес.","міс.")}`]):["—",""]],[L("Срок рассрочки","Термін розстрочки"),r=>[term(r),""]],[L("Общая стоимость","Загальна вартість"),r=>[usd(r.total),r.diff?`${L("в т.ч. проценты","у т.ч. відсотки")} ${usd(r.interest)}`:""]]];
       if(half) params.splice(1,3,[L("До сдачи дома","До здачі будинку"),r=>[usd(r.half.monthly),`× ${r.half.months} ${L("мес.","міс.")} · 50% ${L("платежа","платежу")}`]],[L("После сдачи","Після здачі"),r=>[usd(r.half.after_monthly),`× ${r.half.after_months} ${L("мес.","міс.")} · ${r.half.after_rate}% ${L("годовых","річних")}`]],[L("Общая стоимость","Загальна вартість"),r=>[usd(r.half.total),r.half.overpay?`${L("переплата","переплата")} ${usd(r.half.overpay)}`:""]]);
       const headH=rows.length>1?96:0,rowH=rows.length===1?112:104,H=headH+params.length*rowH;
       presRound(ctx,x,y,w,H,26);ctx.fill();ctx.restore();
@@ -4700,7 +4703,7 @@ function presPaymentTable(ctx,{payment,lang,x,y,w,half=false}){
       presRound(ctx,x,y,w,H,26);ctx.fill();ctx.restore();ctx.save();presRound(ctx,x,y,w,H,26);ctx.clip();
       ctx.fillStyle=PRES_Y.head;ctx.fillRect(x,y,w,headH);let cx=x;ctx.font=`800 20px ${PRES_SANS}`;ctx.fillStyle=PRES_Y.ink;cols.forEach(([t,f])=>{ctx.fillText(t,cx+22,y+44);cx+=w*f;});
       rows.forEach((r,k)=>{const ry=y+headH+k*rowH;ctx.fillStyle=k%2?PRES_Y.row2:PRES_Y.row;ctx.fillRect(x,ry,w,rowH);if(k){ctx.fillStyle=PRES_Y.line;ctx.fillRect(x,ry,w,2);}
-        const vals=half?[vname(r),usd(r.first),`${usd(r.half.monthly)} × ${r.half.months}`,usd(r.half.total)]:[vname(r),usd(r.first)+(r.disc?` (−${r.disc_pct||""}%)`:""),r.monthly!=null?`${usd(r.monthly)} × ${r.months}`:"—",usd(r.total)];let cx2=x;
+        const vals=half?[vname(r),usd(r.first),`${usd(r.half.monthly)} × ${r.half.months}`,usd(r.half.total)]:[vname(r),usd(r.first)+(r.disc?` (−${r.disc_pct||""}%)`:""),r.monthly!=null?(r.diff?`${usd(r.monthly)}→${usd(r.monthly_last)} × ${r.months}`:`${usd(r.monthly)} × ${r.months}`):"—",usd(r.total)];let cx2=x;
         vals.forEach((v,i)=>{ctx.fillStyle=PRES_Y.ink;presFit(ctx,v,800,PRES_SANS,i?28:22,16,w*cols[i][1]-34,1);ctx.fillText(v,cx2+22,ry+rowH/2+10);cx2+=w*cols[i][1];});});
       ctx.restore();y+=H+22;
     }
@@ -4744,6 +4747,41 @@ async function presNbPage(pages,{pal,agencyName,lang,index,total,label,title,pay
   }
   if(payment) presPaymentTable(ctx,{payment,lang,x:PRES_M,y,w:PRES_IN});
   presPush(pages,c,.93);
+}
+// Полный график платежей для рассрочки с % на остаток (row.diff): тело долга равными частями, проценты — на остаток,
+// поэтому платёж каждый месяц меньше. Таблица в две колонки: № / проценты / платёж / остаток после платежа.
+async function presNbSchedulePage(pages,{pal,agencyName,lang,index,total,label,title,row}){
+  await presEnsureFonts();
+  const L=(ru,uk)=>lang==="uk"?uk:ru, usd=v=>"$"+Math.round(Number(v)).toLocaleString("ru-RU").replace(/,/g," ");
+  const m=Number(row.months)||0, rest=Number(row.rest)||0, r=(Number(row.rate)||0)/1200; if(!m||!rest) return;
+  const body=rest/m, sched=[]; let left=rest;
+  for(let k=1;k<=m;k++){const pr=left*r; left=Math.max(0,left-body); sched.push([k,pr,body+pr,left]);}
+  const perCol=Math.ceil(Math.min(m,60)/2), pagesN=Math.ceil(m/(perCol*2));
+  for(let pg=0;pg<pagesN;pg++){
+    const {c,ctx}=presCanvas(pal.paper);
+    presChrome(ctx,pal,{agencyName,label:total>1?`${label} ${String(index+1).padStart(2,"0")} / ${String(total).padStart(2,"0")}`:label,lang});
+    ctx.fillStyle=pal.ink;presFit(ctx,title,700,PRES_SERIF,40,28,PRES_IN,2);const ts=parseInt(ctx.font)||36;
+    let y=presText(ctx,title,PRES_M,168,PRES_IN,Math.round(ts*1.2),2)+24;
+    if(pg===0){
+      const note=L(`Первый взнос ${row.pct}% — ${usd(row.first)}. Остаток ${usd(rest)} — на ${m} мес. под ${row.rate}% годовых на остаток: каждый месяц гасится одинаковая часть долга (${usd(body)}), а проценты начисляются только на то, что ещё не выплачено, поэтому платёж уменьшается — с ${usd(row.monthly)} до ${usd(row.monthly_last)}.`,
+        `Перший внесок ${row.pct}% — ${usd(row.first)}. Залишок ${usd(rest)} — на ${m} міс. під ${row.rate}% річних на залишок: щомісяця гаситься однакова частина боргу (${usd(body)}), а відсотки нараховуються лише на те, що ще не сплачено, тому платіж зменшується — з ${usd(row.monthly)} до ${usd(row.monthly_last)}.`);
+      ctx.fillStyle=pal.ink;ctx.font=`500 22px ${PRES_SANS}`;y=presText(ctx,note,PRES_M,y,PRES_IN,32,5)+18;
+      const sum=[[L("Проценты за весь срок","Відсотки за весь термін"),usd(row.interest)],[L("Всего к оплате","Всього до сплати"),usd(row.total)]];
+      sum.forEach(([a,b],i)=>{const bx=PRES_M+i*(PRES_IN/2+8),bw=PRES_IN/2-8;ctx.fillStyle=i?PRES_Y.head:PRES_Y.row;presRound(ctx,bx,y,bw,76,18);ctx.fill();
+        ctx.fillStyle=PRES_Y.deep;ctx.font=`800 18px ${PRES_SANS}`;ctx.fillText(a,bx+22,y+30);ctx.fillStyle=PRES_Y.ink;ctx.font=`800 28px ${PRES_SANS}`;ctx.fillText(b,bx+22,y+62);});
+      y+=100;
+    }
+    const part=sched.slice(pg*perCol*2,(pg+1)*perCol*2), headH=48, rowH=Math.max(30,Math.min(46,Math.floor((PRES_H-150-y-headH)/perCol)));
+    const colW=(PRES_IN-24)/2, cols=[["№",.12],[L("Проценты","Відсотки"),.26],[L("Платёж","Платіж"),.3],[L("Остаток","Залишок"),.32]];
+    [part.slice(0,perCol),part.slice(perCol)].forEach((list,ci)=>{if(!list.length) return;const x=PRES_M+ci*(colW+24);
+      ctx.save();presRound(ctx,x,y,colW,headH+list.length*rowH,16);ctx.clip();
+      ctx.fillStyle=PRES_Y.head;ctx.fillRect(x,y,colW,headH);let cx=x;ctx.fillStyle=PRES_Y.ink;ctx.font=`800 17px ${PRES_SANS}`;cols.forEach(([t,f])=>{ctx.fillText(t,cx+12,y+31);cx+=colW*f;});
+      list.forEach((s,k)=>{const ry=y+headH+k*rowH;ctx.fillStyle=k%2?PRES_Y.row2:PRES_Y.row;ctx.fillRect(x,ry,colW,rowH);
+        const vals=[String(s[0]),usd(s[1]),usd(s[2]),usd(s[3])];let cx2=x;
+        vals.forEach((v,i)=>{ctx.fillStyle=i===2?PRES_Y.ink:PRES_Y.deep;ctx.font=`${i===2?800:600} ${rowH>=40?19:16}px ${PRES_SANS}`;ctx.fillText(v,cx2+12,ry+rowH/2+6);cx2+=colW*cols[i][1];});});
+      ctx.restore();});
+    presPush(pages,c,.93);
+  }
 }
 // Страница «Альтернативная рассрочка: 50% платежа до сдачи» (row.half): пояснение + та же жёлтая таблица в режиме half
 async function presNbHalfPage(pages,{pal,agencyName,lang,index,total,label,title,payment}){
@@ -9479,8 +9517,11 @@ function nbCalcUnit(u, plan, v, pct, months){
   const fd = nbFirstDisc(plan);
   const disc = fd.pct && p >= fd.from ? first * fd.pct / 100 : 0;
   const rest = price - first; const r = (Number(vv.annual_rate) || 0) / 1200;
-  const monthly = m > 0 && rest > 0 ? (r > 0 ? rest * r / (1 - Math.pow(1 + r, -m)) : rest / m) : null;
-  const std = {base, price, pct:p, first:first - disc, disc, rest, months:m || null, monthly, full:base * (1 - (nbFullDisc(plan)) / 100)};
+  // plan.scheme = "diff": тело долга равными частями, % годовых — на остаток, платёж каждый месяц уменьшается
+  const diff = plan?.scheme === "diff" && r > 0 && m > 0 && rest > 0;
+  const monthly = m > 0 && rest > 0 ? (diff ? rest / m + rest * r : r > 0 ? rest * r / (1 - Math.pow(1 + r, -m)) : rest / m) : null;
+  const std = {base, price, pct:p, first:first - disc, disc, rest, months:m || null, monthly, full:base * (1 - (nbFullDisc(plan)) / 100),
+    ...(diff ? {diff:true, monthly_last:rest / m * (1 + r), interest:rest * r * (m + 1) / 2, rate:Number(vv.annual_rate)} : {})};
   // Свои формулы ЖК (калькулятор застройщика): считаются поверх стандартных, пустая формула = стандартная
   const F = plan?.formulas || {};
   if(!NB_CALC_FORMULAS.some(f => String(F[f.key] || "").trim())) return std;
@@ -9650,8 +9691,10 @@ function nbPosMap(units){
 // Строки таблицы оплаты — только варианты, которые выбрал менеджер
 function nbPaymentFor(u, plan, vs, withFull){
   const rows = vs.map(x => { const k = nbCalcUnit(u, plan, x); if(!k) return null;
-    return {pct:k.pct || 0, first:Math.round(k.first), disc:k.disc > 0 ? Math.round(k.disc) : null, disc_pct:k.disc > 0 ? nbFirstDisc(plan).pct || null : null, months:k.months || null, monthly:k.monthly != null ? Math.round(k.monthly) : null, total:Math.round(k.price - (k.disc || 0)),
-      rate:Number(x.annual_rate) || null, until:x.until ? String(x.until).slice(0, 10) : null}; }).filter(Boolean).slice(0, 6);
+    return {pct:k.pct || 0, first:Math.round(k.first), disc:k.disc > 0 ? Math.round(k.disc) : null, disc_pct:k.disc > 0 ? nbFirstDisc(plan).pct || null : null, months:k.months || null, monthly:k.monthly != null ? Math.round(k.monthly) : null, total:Math.round(k.price - (k.disc || 0) + (k.diff ? k.interest : 0)),
+      rate:Number(x.annual_rate) || null, until:x.until ? String(x.until).slice(0, 10) : null,
+      // убывающий платёж: для полного графика в презентации (остаток, срок, ставка)
+      ...(k.diff ? {diff:true, monthly_last:Math.round(k.monthly_last), interest:Math.round(k.interest), rest:Math.round(k.rest * 100) / 100} : {})}; }).filter(Boolean).slice(0, 6);
   const c = nbCalcUnit(u, plan, {}); const resale = nbFullOnly(u);
   const full = withFull && c ? Math.round(resale ? c.base : (c.full ?? c.base)) : null;
   return rows.length || full != null ? {rows, ...(full != null ? {full, full_disc:resale ? null : nbFullDisc(plan) || null} : {})} : null;
@@ -9974,7 +10017,7 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
   const share = async ({u, c}) => {
     const lines = [`${source.title}${u.section ? `, ${tr(lang,"секция")} ${u.section}` : ""}`, `№ ${u.unit_no}${u.floor != null ? ` · ${u.floor} ${tr(lang,"эт.")}` : ""}${u.rooms != null ? ` · ${u.rooms === 0 ? tr(lang,"студия") : u.rooms + " " + tr(lang,"комн.")}` : ""} · ${u.area} м²`,
       `${tr(lang,"Цена")}: ${nbUsd(c?.base)}${u.price_m2 ? ` (${nbUsd(u.price_m2)}/м²)` : ""}`,
-      c && c.months ? `${tr(lang,"Рассрочка")}: ${tr(lang,"первый взнос")} ${c.pct}% — ${nbUsd(c.first)}, ${tr(lang,"далее")} ${nbUsd(c.monthly)} × ${c.months} ${tr(lang,"мес")}${c.price > c.base ? ` (${tr(lang,"итого")} ${nbUsd(c.price - c.disc)})` : ""}` : null,
+      c && c.months ? `${tr(lang,"Рассрочка")}: ${tr(lang,"первый взнос")} ${c.pct}% — ${nbUsd(c.first)}, ${tr(lang,"далее")} ${nbUsd(c.monthly)}${c.diff ? ` → ${nbUsd(c.monthly_last)}` : ""} × ${c.months} ${tr(lang,"мес")}${c.diff ? ` (${c.rate}% ${tr(lang,"годовых на остаток, платёж уменьшается")}; ${tr(lang,"итого")} ${nbUsd(c.price - c.disc + c.interest)})` : c.price > c.base ? ` (${tr(lang,"итого")} ${nbUsd(c.price - c.disc)})` : ""}` : null,
       (() => { const o = nbDiscOffer(u, source.meta, v); return o ? `${tr(lang,"При ПВ")} ${o.from}% — ${tr(lang,"скидка")} ${o.disc_pct}% ${tr(lang,"на первый взнос")}: ${nbUsd(o.first)} (${tr(lang,"экономия")} ${nbUsd(o.disc)}), ${tr(lang,"далее")} ${nbUsd(o.monthly)} × ${o.months} ${tr(lang,"мес")}` : null; })(),
       nbFullDisc(plan) ? `${tr(lang,"При 100% оплате")}: ${nbUsd(c?.full)}` : null].filter(Boolean).join("\n");
     try { if(navigator.share){ await navigator.share({text:lines}); return; } await navigator.clipboard.writeText(lines); setNote(tr(lang,"Текст скопирован — вставьте клиенту в Viber / Telegram / WhatsApp")); setTimeout(() => setNote(""), 3000); } catch {}
@@ -10029,7 +10072,7 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
             <div><small>{tr(lang,"Цена")}</small><b>{nbUsd(c?.base)}</b></div>
             {c && c.price > c.base + 1 && <div><small>{tr(lang,"В рассрочку")}</small><b>{nbUsd(c.price)}</b></div>}
             {c && c.pct > 0 && <div><small>{tr(lang,"Первый взнос")} {c.pct}%{c.disc > 0 ? ` · −${nbFirstDisc(plan).pct}%` : ""}</small><b>{nbUsd(c.first)}</b></div>}
-            {c?.monthly != null && <div><small>{tr(lang,"В месяц")} × {c.months}</small><b>{nbUsd(c.monthly)}</b></div>}
+            {c?.monthly != null && <div><small>{tr(lang,"В месяц")} × {c.months}</small><b>{nbUsd(c.monthly)}{c.diff ? ` → ${nbUsd(c.monthly_last)}` : ""}</b></div>}
             {nbFullDisc(plan) ? <div><small>100% −{nbFullDisc(plan)}%</small><b>{nbUsd(c?.full)}</b></div> : null}
           </div>
           {(() => { const o = nbDiscOffer(u, source.meta, v); return o && <small style={{display:"block", color:"#B45309", margin:"2px 0 4px"}}>💡 {tr(lang,"При ПВ")} {o.from}% {tr(lang,"скидка")} {o.disc_pct}%: {tr(lang,"взнос")} {nbUsd(o.first)} ({tr(lang,"экономия")} {nbUsd(o.disc)}), {tr(lang,"далее")} {nbUsd(o.monthly)} × {o.months}</small>; })()}
@@ -10079,7 +10122,7 @@ Object.assign(uiCalendar.uk, {"Любая":"Будь-яка", "Рассрочк�
   "Наличие и рассрочка":"Наявність і розстрочка", "свободных":"вільних", "новых":"нових", "продано":"продано", "цен изменилось":"цін змінилося", "цен":"цін", "обновлено":"оновлено", "Условия":"Умови", "Условия рассрочки ещё не заданы — впишите ПВ и срок, CRM посчитает":"Умови розстрочки ще не задані — впишіть ПВ і термін, CRM порахує",
   "Бюджет до, $":"Бюджет до, $", "первый взнос":"перший внесок", "Платёж в месяц до, $":"Платіж на місяць до, $", "Этаж от – до":"Поверх від – до", "Меньше платёж":"Менший платіж", "По площади":"За площею", "Тип":"Тип", "Квартиры":"Квартири", "Коммерция":"Комерція",
   "новая":"нова", "Цена":"Ціна", "В рассрочку":"У розстрочку", "В месяц":"На місяць", "Отправить клиенту":"Надіслати клієнту", "Показать ещё":"Показати ще", "секция":"секція", "студия":"студія", "Студия":"Студія", "далее":"далі", "итого":"разом", "При 100% оплате":"При 100% оплаті",
-  "годовых":"річних", "до":"до", "Без условий":"Без умов", "по дате":"за датою", "Рассрочка от, мес":"Розстрочка від, міс", "Первый взнос до, %":"Перший внесок до, %", "Например: удорожание считается от цены м² в шахматке; акции не суммируются":"Наприклад: подорожчання рахується від ціни м² у шахматці; акції не сумуються"});
+  "годовых":"річних", "годовых на остаток, платёж уменьшается":"річних на залишок, платіж зменшується", "до":"до", "Без условий":"Без умов", "по дате":"за датою", "Рассрочка от, мес":"Розстрочка від, міс", "Первый взнос до, %":"Перший внесок до, %", "Например: удорожание считается от цены м² в шахматке; акции не суммируются":"Наприклад: подорожчання рахується від ціни м² у шахматці; акції не сумуються"});
 Object.assign(uiCalendar.en, {"Любая":"Any", "Рассрочка и наличие":"Installments & availability", "Варианты рассрочки":"Installment options", "Вариант":"Option", "по умолчанию":"default", "Или до даты (сдача дома)":"Or until date (completion)", "Удорожание, $ за м²":"Markup, $ per m²", "Удорожание, % к цене":"Markup, % of price",
   "% годовых на остаток":"Annual % on balance", "Скидки и как считать":"Discounts & how to calculate", "Наличие квартир":"Availability", "Сам раз в неделю из Google Диска":"Weekly from Google Drive", "Загружаю файлом":"I upload a file", "Загрузить шахматку / прайс (Excel)":"Upload price list (Excel)",
   "Сохранить и пересчитать":"Save and recalculate", "Обновить наличие сейчас":"Update availability now", "Наличие и рассрочка":"Availability & installments", "свободных":"available", "обновлено":"updated", "В рассрочку":"With installments", "В месяц":"Monthly", "Отправить клиенту":"Send to client",
