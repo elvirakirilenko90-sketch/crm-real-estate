@@ -5,8 +5,10 @@
 // Действия:
 //   import  — строки листов → nb_units (ключ «gefest|<ID>»). Ничего не удаляем: исчезнувшие/проданные получают статус sold.
 //   plans   — обход сайта ЖК (meta.gefest.site): этажи → свободные квартиры → картинка планировки → хранилище CRM → meta.unit_plans.
-// Настройка ЖК (nb_sources.meta.gefest): {sheet:"Еллада-6", site:"https://gefest.ua/objects/ellada/turnid-30", free:["бронь"]}
+// Настройка ЖК (nb_sources.meta.gefest): {sheet:"Еллада-6", site:"https://gefest.ua/objects/ellada/turnid-30", free:["бронь"], key:"floor.no"}
 //   free — какие статусы в таблице означают «в продаже» (у Гефеста на разных листах по-разному: «Бронь», «Продается», пусто).
+//   key:"floor.no" (v5, 01.12.2026) — ключ и номер квартиры строятся из колонок Floor и ap's # («12.3»), а не из ID.
+//     Гефест 01.12 сменил ID Еллады с «12.3» на «12VI3» — без этого все квартиры задвоились бы (новые «свободные», старые «проданы»).
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -22,7 +24,7 @@ const roomsOf = (t: string) => /студ/i.test(t) ? 0 : /одноком|1-?к/i
 const typeOf = (t: string) => /офис|офіс|нежил|нежитл|комерц|коммерц|паркінг|паркинг|комор|кладов/i.test(t) ? "commercial" : "apartment";
 
 // Строки листа → квартиры. Колонки ищем по заголовку: ID, Section/Секция, Floor, ap's #/№, S m², Type, View, цена 100% (+total), Status.
-function parseSheet(rows: unknown[][], free: string[]) {
+function parseSheet(rows: unknown[][], free: string[], keyMode = "") {
   const h = rows.findIndex((r) => String(r?.[0] ?? "").trim() === "ID");
   if (h < 0) return [];
   const head = rows[h].map((x) => String(x ?? "").trim());
@@ -31,11 +33,13 @@ function parseSheet(rows: unknown[][], free: string[]) {
   const c100 = head.findIndex((x) => /^100\s*%$/.test(x) || x === "1"), cTot = c100 + 1;
   const out: any[] = [];
   for (const r of rows.slice(h + 1)) {
-    const id = String(r?.[0] ?? "").trim(); const area = num(r?.[cS]);
+    let id = String(r?.[0] ?? "").trim(); const area = num(r?.[cS]);
     if (!id || !area || area <= 0) continue;
+    const floor = num(r?.[cFloor]), apno = num(r?.[cNo]);
+    if (keyMode === "floor.no" && floor != null && apno != null) id = `${floor}.${apno}`; // стабильный номер «этаж.квартира»
     const st = String(r?.[cSt] ?? "").trim(); const type = String(r?.[cType] ?? "").trim();
     const pm2 = num(r?.[c100]); const total = num(r?.[cTot]) || (pm2 ? area * pm2 : null);
-    out.push({ key: `gefest|${id}`, no: id, section: String(r?.[cSec] ?? "").trim() || null, floor: num(r?.[cFloor]), apno: num(r?.[cNo]), area, rooms: roomsOf(type),
+    out.push({ key: `gefest|${id}`, no: id, section: String(r?.[cSec] ?? "").trim() || null, floor, apno, area, rooms: roomsOf(type),
       type: typeOf(type), pm2, total: total ? Math.round(total) : null, note: [type, String(r?.[cView] ?? "").trim()].filter(Boolean).join(" · ") || null,
       status: st, free: free.includes(st.toLowerCase()) && !!pm2 });
   }
@@ -43,7 +47,7 @@ function parseSheet(rows: unknown[][], free: string[]) {
 }
 
 async function importSheet(src: any, rows: unknown[][]) {
-  const g = src.meta?.gefest || {}; const units = parseSheet(rows, (g.free || [""]).map((x: string) => String(x).toLowerCase()));
+  const g = src.meta?.gefest || {}; const units = parseSheet(rows, (g.free || [""]).map((x: string) => String(x).toLowerCase()), g.key || "");
   if (units.length < 3) return { id: src.id, error: "лист не распознан" };
   const now = new Date().toISOString();
   const { data: old } = await db.from("nb_units").select("id,unit_key,status,total_price,price_history").eq("nb_source_id", src.id);
@@ -58,11 +62,20 @@ async function importSheet(src: any, rows: unknown[][]) {
       last_seen_at: now, sheet_file: `Prices.Gefest · ${g.sheet}`, source: "Google Drive", source_url: src.url || null, district: src.meta?.district || null, updated_at: now,
       ...(u.free ? { sold_at: null } : o?.status !== "sold" ? { sold_at: now } : {}) };
   });
-  for (let i = 0; i < rowsOut.length; i += 300) { const { error } = await db.from("nb_units").upsert(rowsOut.slice(i, i + 300), { onConflict: "nb_source_id,unit_key" }); if (error) throw new Error(error.message); }
+  // защита от смены формата: если больше половины свободных квартир «новые», а столько же прежних «исчезли» — не применяем, пишем ошибку
   const keys = new Set(units.map((u) => u.key));
   const gone = (old || []).filter((o: any) => !keys.has(o.unit_key) && o.status === "free").map((o: any) => o.id);
+  const freeNow = units.filter((u) => u.free).length;
+  if (freeNow >= 5 && nNew > freeNow / 2 && gone.length > freeNow / 2) {
+    const sync = { at: now, ok: false, file: `Prices.Gefest · ${g.sheet}`, error: `Гефест изменил формат номеров квартир (новых ${nNew}, пропавших ${gone.length}) — обновление остановлено, данные не тронуты`, trigger: "gefest" };
+    const { data: fresh } = await db.from("nb_sources").select("meta").eq("id", src.id).maybeSingle();
+    await db.from("nb_sources").update({ meta: { ...(fresh?.meta || {}), sync } }).eq("id", src.id);
+    await db.from("nb_sync_log").insert({ agency_id: src.agency_id, source_id: src.id, trigger: "gefest", file_name: sync.file, ok: false, error: sync.error });
+    return { id: src.id, title: src.title, error: sync.error };
+  }
+  for (let i = 0; i < rowsOut.length; i += 300) { const { error } = await db.from("nb_units").upsert(rowsOut.slice(i, i + 300), { onConflict: "nb_source_id,unit_key" }); if (error) throw new Error(error.message); }
   if (gone.length) { nSold += gone.length; await db.from("nb_units").update({ status: "sold", sold_at: now, updated_at: now }).in("id", gone); }
-  const free = units.filter((u) => u.free).length;
+  const free = freeNow;
   const sync = { at: now, ok: true, file: `Prices.Gefest · ${g.sheet}`, free, new: nNew, sold: nSold, changed: nChanged, error: null, trigger: "gefest" };
   const { data: fresh } = await db.from("nb_sources").select("meta").eq("id", src.id).maybeSingle();
   await db.from("nb_sources").update({ meta: { ...(fresh?.meta || {}), sync } }).eq("id", src.id);
