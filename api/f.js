@@ -35,7 +35,8 @@ export default async function handler(req, res) {
     if (f.status === 206 && f.headers.get("content-range")) res.setHeader("Content-Range", f.headers.get("content-range"));
     const len = f.headers.get("content-length") || (f.status === 200 && g.result.file_size ? String(g.result.file_size) : "");
     if (len) res.setHeader("Content-Length", len);
-    res.setHeader("Cache-Control", "public, max-age=31536000, s-maxage=31536000, immutable");
+    // целый файл кэшируем на CDN на год; кусок (206) не кэшируем на CDN, чтобы кусок не отдали вместо целого файла
+    res.setHeader("Cache-Control", f.status === 206 ? "private, max-age=3600" : "public, max-age=31536000, s-maxage=31536000, immutable");
     res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(path.split("/").pop() || "file")}`);
     Readable.fromWeb(f.body).pipe(res);
   } catch (e) {
