@@ -157,6 +157,36 @@ function parseChess(rows: string[][], st: St = () => null): Unit[] & { textMarke
   return out;
 }
 
+// ---------- формат 4: шахматка «по этажам» (Times): строка «2 поверх | 1-2-1 | 1-2-2 …», ниже «Площа», «Вартість м²», «Заг. вартість» ----------
+// Включается только для ЖК с meta.chess = "floor_rows", чтобы не влиять на разбор других шахматок.
+let floorRows = false;
+const FL_ROW = /^(-?\d+)\s*(?:поверх|этаж)/i;
+function parseFloorRows(rows: string[][], st: St = () => null): Unit[] {
+  const out: Unit[] = []; const seen = new Set<string>();
+  const cell = (r: number, c: number) => String(rows[r]?.[c] ?? "").trim();
+  for (let r = 0; r < rows.length; r++) {
+    const m = cell(r, 0).match(FL_ROW); if (!m) continue;
+    const floor = Number(m[1]); const at: Record<string, number> = {};
+    for (let k = r + 1; k <= r + 4 && k < rows.length; k++) {
+      const t = cell(k, 0); if (FL_ROW.test(t)) break;
+      if (L_AREA.test(t) && at.area == null) at.area = k; else if (L_PM2.test(t) && at.pm2 == null) at.pm2 = k; else if (L_TOTAL.test(t) && at.total == null) at.total = k;
+    }
+    if (at.area == null) continue;
+    for (let c = 1; c < (rows[r] || []).length; c++) {
+      const no = cell(r, c); if (!no || FL_ROW.test(no)) continue;
+      const area = num(cell(at.area, c)); const pm2 = at.pm2 != null ? num(cell(at.pm2, c)) : null;
+      let total = at.total != null ? num(cell(at.total, c)) : null;
+      if ((total == null || total < 1000) && area && pm2) total = Math.round(area * pm2);
+      const office = /^оф/i.test(no); const sec = (no.match(/(\d+)-\d+-/) || [])[1] || null;
+      const key = `${sec || ""}|${no}`; if (seen.has(key)) continue; seen.add(key);
+      const hasPrice = !!(total && total >= 5000);
+      const free = decide(hasPrice, hasPrice, [st(r, c), at.total != null ? st(at.total, c) : null, at.pm2 != null ? st(at.pm2, c) : null, st(at.area, c)]);
+      out.push({ key, no, section: sec, floor, rooms: null, area, pm2: pm2 ?? (total && area ? Math.round(total / area) : null), total: total || null, note: office ? "Офіс" : null, type: office || floor <= 1 ? "commercial" : "apartment", free });
+    }
+  }
+  return out;
+}
+
 // ---------- формат 3: шахматка без подписей (номер вида «2-1/6/1», ниже площадь, статус, цена, цена м²) ----------
 const CODE = /^\d+(?:-\d+)?\/\d+\/\d+$/;
 function parseCodes(rows: string[][], st: St = () => null): Unit[] {
@@ -246,7 +276,7 @@ function parseWorkbook(buf: Uint8Array, info?: any[]): Unit[] {
     // если статусы написаны текстом в ячейках квартир — верим тексту, цвета на этом листе не используем
     let chess = parseChess(rows, tools.st); let byText = false;
     if ((chess.textMarked || 0) >= 3) { chess = parseChess(rows); byText = true; }
-    const best = [chess, parseCodes(rows, tools.st), parseTable(rows, tools.st)].sort((x, y) => y.length - x.length)[0];
+    const best = (floorRows ? [parseFloorRows(rows, tools.st)] : [chess, parseCodes(rows, tools.st), parseTable(rows, tools.st)]).sort((x, y) => y.length - x.length)[0];
     info?.push({ sheet: name, styles: useStyles, byText, legend: tools.legend, units: best.length, free: best.filter((u) => u.free).length });
     for (const u of best) { if (!seen.has(u.key)) { seen.add(u.key); all.push(u); } }
   }
@@ -431,6 +461,7 @@ async function recalc(src: any) {
 
 async function syncSource(src: any, trigger: string, email: string | null) {
   if (src.meta?.price_mode === "upload") { const n = await recalc(src); return { recalculated: n, note: "Прайс загружается файлом — пересчитали рассрочку" }; }
+  floorRows = src.meta?.chess === "floor_rows";
   if (src.kind !== "gdrive") return store(src, null, null, trigger, email, "Автообновление работает для папок Google Drive. Для сайта загрузите прайс файлом.");
   try {
     const pinned = (Array.isArray(src.meta?.price_files) ? src.meta.price_files : []).map((x: any) => ({ id: fileIdOf(x.id || x), name: x.name || "Прайс", gsheet: !!x.gsheet || /spreadsheets/.test(String(x.id || x)), s: 99 })).filter((x: any) => x.id);
@@ -475,8 +506,10 @@ Deno.serve(async (req) => {
     }
     if (body.colors && body.source_id) { // проверка: статусы по цвету легенды, по каждому файлу и листу
       const src = (srcs || []).find((x: any) => x.id === Number(body.source_id)); if (!src) return json({ ok: false });
-      const files = (await findPriceFiles(src.handle)).filter((f) => f.s >= 4).slice(0, 6); const out: any[] = [];
-      for (const f of files) { const info: any[] = []; try { const u = parseWorkbook(await download(f), info); out.push({ file: f.name, units: u.length, free: u.filter((x) => x.free).length, sheets: info }); } catch (e) { out.push({ file: f.name, error: (e as Error).message }); } }
+      floorRows = src.meta?.chess === "floor_rows";
+      const pin = (Array.isArray(src.meta?.price_files) ? src.meta.price_files : []).map((x: any) => ({ id: fileIdOf(x.id || x), name: x.name || "Прайс", gsheet: !!x.gsheet, s: 99 }));
+      const files = pin.length ? pin : (await findPriceFiles(src.handle)).filter((f) => f.s >= 4).slice(0, 6); const out: any[] = [];
+      for (const f of files) { const info: any[] = []; try { const u = parseWorkbook(await download(f), info); out.push({ file: f.name, units: u.length, free: u.filter((x) => x.free).length, sheets: info, sample: body.sample ? u.filter((x) => x.free).slice(0, 40) : undefined }); } catch (e) { out.push({ file: f.name, error: (e as Error).message }); } }
       return json({ ok: true, out });
     }
     if (body.media && body.source_id) { // только собрать визуализации и планировки
@@ -508,6 +541,7 @@ Deno.serve(async (req) => {
       const src = await own(Number(body.source_id)); if (!src) return json({ ok: false, error: "ЖК не найден" });
       const b64 = String(body.b64 || ""); if (!b64 || b64.length > 20_000_000) return json({ ok: false, error: "Файл пустой или больше 15 МБ" });
       const buf = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      floorRows = src.meta?.chess === "floor_rows";
       const units = parseWorkbook(buf).map((u) => ({ ...u, key: `${fileTag(String(body.name || "файл"))}|${u.key}` }));
       if (!units.length) return json({ ok: false, error: "В файле не нашли квартир. Нужны колонки «№ / Площадь / Цена» или шахматка." });
       src.meta = { ...(src.meta || {}), price_mode: body.keep_drive ? src.meta?.price_mode : "upload" };
