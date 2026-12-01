@@ -1,0 +1,38 @@
+// /api/f?p=<bucket>/<path> — отдаёт файл CRM из закрытого Telegram-канала (решение владельца 01.12: лента новостей
+// и старые презентации хранятся в Telegram, а не в Supabase). Интерфейс CRM не меняется: в базе вместо ссылки Supabase
+// стоит ссылка на этот адрес.
+// 1) по bucket/path ищем file_id в таблице tg_files (чтение открыто, file_id без ключа бота бесполезен);
+// 2) getFile → скачиваем у Telegram и отдаём потоком; ключ бота (TG_FILES_BOT_TOKEN, Vercel → Environment Variables) наружу не попадает;
+// 3) ответ кэшируется на CDN Vercel на год — повторные открытия не ходят в Telegram;
+// 4) файла нет в Telegram (ещё не перенесён или больше 20 МБ) → перенаправляем на прежнюю ссылку Supabase.
+import { Readable } from "node:stream";
+
+const SB = "https://stvinrjyfuskqddcxzjv.supabase.co";
+const SB_KEY = "sb_publishable_MA2mF2cPre1gGnfUfjhKuA_BsD61g5A"; // публичный ключ (тот же, что во фронтенде)
+const TOKEN = process.env.TG_FILES_BOT_TOKEN || "";
+
+export const config = { maxDuration: 30 };
+
+export default async function handler(req, res) {
+  const p = String(req.query.p || "").replace(/^\/+/, "");
+  const m = p.match(/^(news-media|presentations)\/(.+)$/);
+  if (!m) return res.status(400).send("bad path");
+  const [, bucket, path] = m;
+  const fallback = `${SB}/storage/v1/object/public/${bucket}/${path.split("/").map(encodeURIComponent).join("/")}`;
+  try {
+    const q = `${SB}/rest/v1/tg_files?select=file_id,mime&verified=eq.true&bucket=eq.${encodeURIComponent(bucket)}&path=eq.${encodeURIComponent(path)}&limit=1`;
+    const row = (await (await fetch(q, { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } })).json())?.[0];
+    if (!row || !TOKEN) return res.redirect(302, fallback);
+    const g = await (await fetch(`https://api.telegram.org/bot${TOKEN}/getFile?file_id=${encodeURIComponent(row.file_id)}`)).json();
+    if (!g?.ok) return res.redirect(302, fallback);
+    const f = await fetch(`https://api.telegram.org/file/bot${TOKEN}/${g.result.file_path}`);
+    if (!f.ok || !f.body) return res.redirect(302, fallback);
+    res.setHeader("Content-Type", row.mime || f.headers.get("content-type") || "application/octet-stream");
+    if (g.result.file_size) res.setHeader("Content-Length", String(g.result.file_size));
+    res.setHeader("Cache-Control", "public, max-age=31536000, s-maxage=31536000, immutable");
+    res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(path.split("/").pop() || "file")}`);
+    Readable.fromWeb(f.body).pipe(res);
+  } catch (e) {
+    return res.redirect(302, fallback);
+  }
+}
