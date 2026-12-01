@@ -1,4 +1,4 @@
-// tg-files v2 (01.12.2026; v2: пауза между отправками — у Telegram лимит ~20 сообщений в минуту в канал, retry_after при 429) — хранение файлов CRM в закрытом Telegram-канале (решение владельца).
+// tg-files v3 (01.12.2026; v3: webp не превращается в стикер; v2: пауза между отправками — у Telegram лимит ~20 сообщений в минуту в канал, retry_after при 429) — хранение файлов CRM в закрытом Telegram-канале (решение владельца).
 // Шаг 1 (этот файл): копирование файлов ленты новостей и презентаций из Supabase Storage в канал, с проверкой.
 // Ничего не удаляет и ссылки в CRM не меняет — это следующие шаги, после подтверждения владельца.
 // Секрет: TG_FILES_BOT_TOKEN (Supabase → Edge Functions → Secrets). Ключ вызова: crm_private_settings.tg_files_key.
@@ -62,6 +62,7 @@ Deno.serve(async (req) => {
         const fd = new FormData();
         fd.append("chat_id", chat);
         fd.append("disable_notification", "true");
+        fd.append("disable_content_type_detection", "true"); // webp/gif не превращать в стикер/анимацию — храним файл как есть
         fd.append("caption", `${f.bucket}/${f.path}`.slice(0, 1000));
         fd.append("document", new File([blob], f.path.split("/").pop() || "file", { type: f.mime || blob.type || "application/octet-stream" }));
         let r: any = await fetch(`https://api.telegram.org/bot${TOKEN}/sendDocument`, { method: "POST", body: fd }).then((x) => x.json());
@@ -73,7 +74,7 @@ Deno.serve(async (req) => {
         }
         if (!r?.ok) throw new Error("Telegram: " + (r?.description || "ошибка"));
         // документ (фото Telegram может положить как document или как animation/video)
-        const m = r.result; const d = m.document || m.video || m.animation || m.audio || (m.photo ? m.photo[m.photo.length - 1] : null);
+        const m = r.result; const d = m.document || m.sticker || m.video || m.animation || m.audio || (m.photo ? m.photo[m.photo.length - 1] : null);
         if (!d?.file_id) throw new Error("Telegram не вернул file_id");
         // проверка: бот может получить файл обратно, размер совпадает
         const g: any = await tg("getFile", { file_id: d.file_id });
