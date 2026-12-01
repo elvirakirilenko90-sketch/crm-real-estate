@@ -26,6 +26,28 @@ const halfParams = (big, small) => [
   ["Загальна вартість", r => <><span style={big}>{usd(r.half.total)}</span>{r.half.overpay ? <span style={small}>переплата {usd(r.half.overpay)}</span> : null}</>],
 ];
 
+// Повний графік платежів для розстрочки з % на залишок (r.diff): тіло боргу рівними частинами,
+// відсотки — на залишок, тому платіж щомісяця зменшується. Рахується тут з залишку, терміну та ставки.
+function Schedule({ r, open }) {
+  const m = Number(r.months) || 0, rest = Number(r.rest) || 0, k = (Number(r.rate) || 0) / 1200;
+  if (!m || !rest) return null;
+  const body = rest / m; let left = rest; const list = [];
+  for (let i = 1; i <= m; i++) { const pr = left * k; left = Math.max(0, left - body); list.push([i, pr, body + pr, left]); }
+  const td = { padding: "7px 10px", borderTop: `1px solid ${Y.line}`, fontVariantNumeric: "tabular-nums", fontSize: 13, textAlign: "right" };
+  return <details open={open} style={{ marginTop: 10, borderRadius: 16, border: `1.5px solid ${Y.line}`, background: Y.row2, overflow: "hidden" }}>
+    <summary style={{ cursor: "pointer", padding: "12px 14px", background: Y.head, fontWeight: 900, color: Y.ink }}>Графік платежів · ПВ {r.pct}%, {m} міс.</summary>
+    <p style={{ margin: 0, padding: "10px 14px", fontSize: 13, lineHeight: 1.45, color: "#3f3f46" }}>
+      Перший внесок {usd(r.first)}. Залишок {usd(rest)} — на {m} міс. під {r.rate}% річних на залишок: щомісяця гаситься однакова частина боргу ({usd(body)}),
+      а відсотки нараховуються лише на те, що ще не сплачено, тому платіж зменшується — з {usd(r.monthly)} до {usd(r.monthly_last)}.
+      Відсотки за весь термін: <b>{usd(r.interest)}</b>. Всього до сплати: <b>{usd(r.total)}</b>.</p>
+    <table style={{ width: "100%", borderCollapse: "collapse", background: Y.row }}>
+      <thead><tr style={{ background: Y.head, color: Y.ink }}>{["№", "Відсотки", "Платіж", "Залишок"].map(h => <th key={h} style={{ ...td, borderTop: 0, fontWeight: 900, fontSize: 12 }}>{h}</th>)}</tr></thead>
+      <tbody>{list.map(([n, pr, pay, l]) => <tr key={n} style={{ background: n % 2 ? Y.row : Y.row2 }}>
+        <td style={{ ...td, color: Y.deep }}>{n}</td><td style={{ ...td, color: Y.deep }}>{usd(pr)}</td><td style={{ ...td, fontWeight: 900, color: Y.ink }}>{usd(pay)}</td><td style={{ ...td, color: Y.deep }}>{usd(l)}</td></tr>)}</tbody>
+    </table>
+  </details>;
+}
+
 export function PaymentTable({ p }) {
   const [mode, setMode] = useState("full");
   const all = (p?.rows || []).filter(Boolean);
@@ -40,9 +62,9 @@ export function PaymentTable({ p }) {
   const params = half ? halfParams(big, small) : [
     ["Перший внесок", r => <><span style={big}>{usd(r.first)}</span>{r.pct ? <span style={small}>{r.pct}% від вартості</span> : null}
       {r.disc ? <span style={{ ...small, color: "#0F7B3F" }}>знижка {r.disc_pct ? `${r.disc_pct}% ` : ""}−{usd(r.disc)}</span> : null}</>],
-    ["Щомісячний платіж", r => r.monthly != null ? <><span style={big}>{usd(r.monthly)}</span><span style={small}>× {r.months} міс.</span></> : <span style={big}>—</span>],
+    ["Щомісячний платіж", r => r.monthly != null ? <><span style={big}>{usd(r.monthly)}{r.diff ? ` → ${usd(r.monthly_last)}` : ""}</span><span style={small}>× {r.months} міс.{r.diff ? " · платіж зменшується" : ""}</span></> : <span style={big}>—</span>],
     ["Термін розстрочки", r => <span style={{ ...big, fontSize: Math.min(big.fontSize, 18), whiteSpace: "normal" }}>{termOf(r)}</span>],
-    ["Загальна вартість", r => <span style={big}>{usd(r.total)}</span>],
+    ["Загальна вартість", r => <><span style={big}>{usd(r.total)}</span>{r.diff ? <span style={small}>у т.ч. відсотки {usd(r.interest)}</span> : null}</>],
   ];
   return <section className="payBox" style={{ margin: "4px 0 16px" }}>
     <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "0 0 10px" }}>
@@ -80,6 +102,7 @@ export function PaymentTable({ p }) {
             <span style={{ display: "block", fontSize: 11, fontWeight: 800, color: Y.deep, marginBottom: 2 }}>{label}</span>{f(r)}</div>)}
         </div></div>)}
     </div>}
+    {!half && rows.filter(r => r.diff).map((r, i) => <Schedule key={i} r={r} open={i === 0} />)}
     {p.full != null && <div style={{ marginTop: 10, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "14px 16px", borderRadius: 16, background: "#111", color: "#fff" }}>
       <span style={{ fontWeight: 800 }}>Повна оплата 100%{p.full_disc ? <span style={{ display: "block", color: Y.head, fontSize: 12 }}>знижка {p.full_disc}%</span> : null}</span>
       <b style={{ fontSize: 22, color: Y.head, fontVariantNumeric: "tabular-nums" }}>{usd(p.full)}</b></div>}

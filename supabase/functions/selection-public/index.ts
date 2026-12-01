@@ -7,6 +7,7 @@
 // v8 (19.11.2026): Удобний — код «ПК-поверх-стояк» (2-17-6) → план поверху + контур квартири (meta.unit_plans.pk_plans).
 // v9 (19.11.2026): планы по ключу квартиры (meta.unit_plans.by_key, Одеські Традиції): план квартиры + план этажа с контуром;
 //     альтернатива «50% ежемесячного платежа» (row.half) для строк оплаты — из nb_units.calc.alts.
+// v12 (02.12.2026): рассрочка с % на остаток (row.diff) — поля для убывающего платежа и полного графика; старые подборки дополняются (withDiff).
 // v11 (23.11.2026): by_key → flat_plan с hq (отдельный чёткий план квартиры для вкладки «Квартира»); combo — только запасной вариант.
 // v10 (19.11.2026): если для квартиры есть готовая картинка by_key.combo (nb-plan-compose: сверху план квартиры в хорошем
 //     качестве, ниже план этажа с выделенной квартирой) — показываем только её (как «Планування»), без вырезанного куска плана этажа.
@@ -50,6 +51,8 @@ function payOf(p: any) {
     const row: Record<string, unknown> = { pct: n0(r?.pct), first: n0(r?.first), disc: n0(r?.disc), disc_pct: n0(r?.disc_pct), months: n0(r?.months), monthly: n0(r?.monthly), total: n0(r?.total), rate: n0(r?.rate),
       until: /^\d{4}-\d{2}(-\d{2})?$/.test(String(r?.until || "")) ? r.until : null };
     const h = halfOf(r?.half); if (h) row.half = h;
+    // % на остаток, платёж уменьшается (plan.scheme = "diff") — для полного графика платежей
+    if (r?.diff === true && n0(r?.rest) != null) Object.assign(row, { diff: true, monthly_last: n0(r?.monthly_last), interest: n0(r?.interest), rest: n0(r?.rest) });
     return row;
   });
   const out = { full: n0(p.full), full_disc: n0(p.full_disc), rows };
@@ -105,6 +108,18 @@ function withHalf(pay: any, calc: any) {
   const rows = pay.rows.map((r: any) => { const a = alts.find((x: any) => Number(x?.first_pct) === Number(r?.pct)); if (!a?.half || r?.half) return r; changed = true; return { ...r, half: a.half }; });
   return changed ? { ...pay, rows } : pay;
 }
+// % на залишок (nb_units.calc.scheme = "diff"): подборки, созданные раньше, получают убывающий платёж и данные для графика
+function withDiff(pay: any, calc: any) {
+  if (!pay || !Array.isArray(pay.rows) || calc?.scheme !== "diff") return pay;
+  let changed = false;
+  const rows = pay.rows.map((r: any) => {
+    const m = Number(r?.months) || 0, rate = Number(r?.rate) || 0; if (r?.diff || !m || !rate || r?.total == null || r?.first == null) return r;
+    const k = rate / 1200, rest = Number(r.total) + (Number(r.disc) || 0) - (Number(r.first) + (Number(r.disc) || 0)); if (rest <= 0) return r;
+    const interest = rest * k * (m + 1) / 2; changed = true;
+    return { ...r, diff: true, rest: Math.round(rest * 100) / 100, monthly: Math.round(rest / m + rest * k), monthly_last: Math.round(rest / m * (1 + k)), interest: Math.round(interest), total: Math.round(Number(r.total) + interest) };
+  });
+  return changed ? { ...pay, rows } : pay;
+}
 async function fixNbPlans(rows: any[]) {
   const ids = [...new Set(rows.map((x) => Number((String(x.dedupe_key || "").match(/^nb:(\d+):/) || [])[1])).filter(Boolean))];
   if (!ids.length) return rows;
@@ -120,7 +135,7 @@ async function fixNbPlans(rows: any[]) {
       if (p.flat_plan) { d.flat_plan = p.flat_plan; if (p.layout) d.layout = p.layout; else delete d.layout; }
       else { delete d.flat_plan; if (p.layout) d.layout = p.layout; else delete d.layout; }
     }
-    if (d.payment) d.payment = withHalf(d.payment, u.calc);
+    if (d.payment) d.payment = withDiff(withHalf(d.payment, u.calc), u.calc);
     if (JSON.stringify(d) === JSON.stringify(x.public_data || {})) continue;
     x.public_data = d;
     // в подборку тоже: PDF строится из этих строк

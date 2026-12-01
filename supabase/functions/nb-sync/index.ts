@@ -342,7 +342,8 @@ const houseOf = (s: string) => (s.match(/(?:буд(?:инок)?|дом|секц\
 async function collectMedia(src: any) {
   const old = src.meta?.media || {}; const known = new Map<string, any>([...(old.renders || []), ...(old.layouts || [])].map((x: any) => [x.id, x]));
   const renders: any[] = [], layouts: any[] = [];
-  let level: { id: string; path: string }[] = [{ id: src.handle, path: "" }]; let budget = 30;
+  // meta.media_folders — дополнительные папки с фото дома (например, отдельная папка отдела продаж застройщика)
+  let level: { id: string; path: string }[] = [{ id: src.handle, path: "" }, ...(Array.isArray(src.meta?.media_folders) ? src.meta.media_folders : []).map((id: string) => ({ id: String(id), path: "Фото" }))]; let budget = 30;
   for (let d = 0; d < 4 && level.length && budget > 0; d++) {
     const next: { id: string; path: string }[] = [];
     for (const f of level.slice(0, budget)) {
