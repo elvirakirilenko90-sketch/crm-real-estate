@@ -1,4 +1,4 @@
-// tg-files v1 (01.12.2026) — хранение файлов CRM в закрытом Telegram-канале (решение владельца).
+// tg-files v2 (01.12.2026; v2: пауза между отправками — у Telegram лимит ~20 сообщений в минуту в канал, retry_after при 429) — хранение файлов CRM в закрытом Telegram-канале (решение владельца).
 // Шаг 1 (этот файл): копирование файлов ленты новостей и презентаций из Supabase Storage в канал, с проверкой.
 // Ничего не удаляет и ссылки в CRM не меняет — это следующие шаги, после подтверждения владельца.
 // Секрет: TG_FILES_BOT_TOKEN (Supabase → Edge Functions → Secrets). Ключ вызова: crm_private_settings.tg_files_key.
@@ -11,6 +11,7 @@ const TOKEN = Deno.env.get("TG_FILES_BOT_TOKEN") || "";
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b, null, 1), { status: s, headers: { "Content-Type": "application/json; charset=utf-8" } });
 const setting = async (k: string) => (await db.from("crm_private_settings").select("value").eq("key", k).maybeSingle()).data?.value || "";
 const saveSetting = (k: string, v: string) => db.from("crm_private_settings").upsert({ key: k, value: v }, { onConflict: "key" });
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const tg = (m: string, body: unknown) => fetch(`https://api.telegram.org/bot${TOKEN}/${m}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json()).catch((e) => ({ ok: false, description: String(e) }));
 
 Deno.serve(async (req) => {
@@ -51,7 +52,10 @@ Deno.serve(async (req) => {
     const { data: todo, error } = await db.rpc("tg_files_pending", { p_limit: limit, p_bucket: u.searchParams.get("bucket") || null });
     if (error) return json({ error: error.message }, 500);
     const out: any[] = [];
+    const t0 = Date.now();
     for (const f of todo || []) {
+      if (Date.now() - t0 > 110000) break; // не упираемся в лимит времени функции
+      if (out.length) await sleep(3200); // ≤ ~18 сообщений в минуту
       try {
         const { data: blob, error: de } = await db.storage.from(f.bucket).download(f.path);
         if (de || !blob) throw new Error("скачать из Supabase: " + (de?.message || "нет файла"));
@@ -60,7 +64,13 @@ Deno.serve(async (req) => {
         fd.append("disable_notification", "true");
         fd.append("caption", `${f.bucket}/${f.path}`.slice(0, 1000));
         fd.append("document", new File([blob], f.path.split("/").pop() || "file", { type: f.mime || blob.type || "application/octet-stream" }));
-        const r: any = await fetch(`https://api.telegram.org/bot${TOKEN}/sendDocument`, { method: "POST", body: fd }).then((x) => x.json());
+        let r: any = await fetch(`https://api.telegram.org/bot${TOKEN}/sendDocument`, { method: "POST", body: fd }).then((x) => x.json());
+        if (r?.error_code === 429) { // Telegram просит подождать — ждём и пробуем один раз ещё
+          const wait = Math.min(60, Number(r.parameters?.retry_after || 20));
+          if (Date.now() - t0 + wait * 1000 > 120000) { out.push({ path: `${f.bucket}/${f.path}`, error: `лимит Telegram, повторить через ${wait} с` }); break; }
+          await sleep(wait * 1000 + 500);
+          r = await fetch(`https://api.telegram.org/bot${TOKEN}/sendDocument`, { method: "POST", body: fd }).then((x) => x.json());
+        }
         if (!r?.ok) throw new Error("Telegram: " + (r?.description || "ошибка"));
         // документ (фото Telegram может положить как document или как animation/video)
         const m = r.result; const d = m.document || m.video || m.animation || m.audio || (m.photo ? m.photo[m.photo.length - 1] : null);
