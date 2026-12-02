@@ -138,6 +138,14 @@ Deno.serve(async (req) => {
     if (action === "scan") {
       const { roots, errors } = await findRoots(src);
       const { files, errors: e2 } = await listPlanFiles(roots);
+      // ссылки «Планировка» из шахматки (Грінвіч: meta.unit_plans.links {номер: id PDF}) — только для свободных квартир
+      const links = src.meta?.unit_plans?.links || {};
+      if (Object.keys(links).length) {
+        const { data: fr } = await db.from("nb_units").select("unit_no").eq("nb_source_id", src.id).eq("status", "free").limit(3000);
+        const free = new Set((fr || []).map((u: any) => String(u.unit_no)));
+        for (const [no, id] of Object.entries(links)) if (free.has(no) && typeof id === "string" && !files.some((f) => f.id === id))
+          files.push({ id, name: `${no}.pdf`, modified: null, section: (no.match(/^(\d+)\./) || [])[1] || null, rooms: null, path: "шахматка", unit_no: no } as any);
+      }
       const items: any[] = src.meta?.unit_plans?.items || [];
       const done = new Map(items.map((x: any) => [x.file_id, x]));
       const pending = files.filter((f) => { const d = done.get(f.id); return !d || (f.modified && d.modified !== f.modified) || body.force; });
@@ -167,17 +175,38 @@ Deno.serve(async (req) => {
       if (!(src.meta?.unit_plans?.known || []).includes(fid)) return json({ ok: false, error: "Файл не из папок планировок" });
       const bin = Uint8Array.from(atob(String(body.png || "")), (c) => c.charCodeAt(0));
       if (bin.length < 1000 || bin.length > 8 * 1024 * 1024) return json({ ok: false, error: "Пустая или слишком большая картинка" });
-      const path = `nb/${src.id}/unit-plan-${fid}.png`;
+      // sub — несколько картинок из одного файла (Чайка 12 секция: план этажа → вырезка каждой квартиры), unit_keys — явный список квартир
+      const sub = String(body.sub || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 20); const iid = sub ? `${fid}-${sub}` : fid;
+      const path = `nb/${src.id}/unit-plan-${iid}.png`;
       const up = await fetch(`${SUPABASE_URL}/storage/v1/object/presentations/${path}`, { method: "POST", headers: { Authorization: `Bearer ${SERVICE_KEY}`, "Content-Type": "image/png", "x-upsert": "true", "cache-control": "604800" }, body: bin });
       if (!up.ok) return json({ ok: false, error: "Не удалось сохранить картинку" });
       const i = body.info || {}; const num = (v: unknown) => { const n = Number(String(v ?? "").replace(",", ".")); return Number.isFinite(n) && n > 0 ? n : null; };
-      const item = { file_id: fid, name: String(i.name || "").slice(0, 200), section: i.section ? String(i.section).slice(0, 10) : null, stoyak: num(i.stoyak), no: num(i.no), floor: num(i.floor),
+      const item = { file_id: fid, ...(sub ? { sub } : {}), name: String(i.name || "").slice(0, 200), section: i.section ? String(i.section).slice(0, 10) : null, stoyak: num(i.stoyak), no: num(i.no), floor: num(i.floor),
         area: num(i.area), rooms: i.rooms === 0 ? 0 : num(i.rooms), modified: i.modified || null,
         floors: Array.isArray(i.floors) ? i.floors.map(Number).filter((n: number) => Number.isInteger(n) && n > 0 && n < 60).slice(0, 40) : null, img: `${SUPABASE_URL}/storage/v1/object/public/presentations/${path}?v=${Date.now()}` };
       // площадь, исправленную администратором вручную, не перезаписываем
-      const prev = (src.meta?.unit_plans?.items || []).find((x: any) => x.file_id === fid);
+      const prev = (src.meta?.unit_plans?.items || []).find((x: any) => x.file_id === fid && (x.sub || "") === sub);
       if (prev?.area_manual) Object.assign(item, { area: prev.area, area_manual: true });
-      const res = await patchPlans(src.id, (u) => ({ ...u, items: [...(u.items || []).filter((x: any) => x.file_id !== fid), item], updated_at: new Date().toISOString() }));
+      // второй лист картинки — план этажа с выделенной квартирой (png2) и рамка квартиры на нём (hl): вкладки «Квартира» / «Розташування на поверсі»
+      let byKey: any = null;
+      const keys = Array.isArray(body.unit_keys) ? body.unit_keys.map(String).slice(0, 60) : null;
+      if (body.png2 && (i.unit_no || keys?.length)) {
+        const bin2 = Uint8Array.from(atob(String(body.png2)), (c) => c.charCodeAt(0));
+        const path2 = `nb/${src.id}/unit-floor-${iid}.png`;
+        const up2 = bin2.length > 1000 && bin2.length < 8 * 1024 * 1024 ? await fetch(`${SUPABASE_URL}/storage/v1/object/presentations/${path2}`, { method: "POST", headers: { Authorization: `Bearer ${SERVICE_KEY}`, "Content-Type": "image/png", "x-upsert": "true", "cache-control": "604800" }, body: bin2 }) : null;
+        const h = body.hl || {}; const hx = Math.round(Number(h.x)), hy = Math.round(Number(h.y)), hw = Math.round(Number(h.w)), hh = Math.round(Number(h.h));
+        if (up2?.ok && [hx, hy, hw, hh].every(Number.isFinite) && hw > 3 && hh > 3) {
+          const floorImg = `${SUPABASE_URL}/storage/v1/object/public/presentations/${path2}?v=${Date.now()}`;
+          Object.assign(item, { floor_img: floorImg, hl: [hx, hy, hw, hh], unit_no: String(i.unit_no || "").slice(0, 30), ...(keys ? { unit_keys: keys } : {}) });
+          const q = db.from("nb_units").select("unit_key").eq("nb_source_id", src.id);
+          const { data: us } = keys?.length ? await q.in("unit_key", keys) : await q.eq("unit_no", String(i.unit_no));
+          // poly — точный контур квартиры [[x,y],…] (иначе прямоугольник hl)
+          const poly = Array.isArray(body.poly) && body.poly.length >= 3 && body.poly.length <= 400 && body.poly.every((p: any) => Array.isArray(p) && p.every((v: any) => Number.isFinite(Number(v)))) ? body.poly : null;
+          const entry = { img: floorImg, d: poly ? `M ${poly.map((p: any) => `${Math.round(p[0])} ${Math.round(p[1])}`).join(" L ")} Z` : `M ${hx} ${hy} L ${hx + hw} ${hy} L ${hx + hw} ${hy + hh} L ${hx} ${hy + hh} Z`, box: [hx, hy, hw, hh], w: Math.round(Number(body.w2)) || 0, h: Math.round(Number(body.h2)) || 0, layout: item.img };
+          byKey = Object.fromEntries((us || []).map((u: any) => [u.unit_key, entry]));
+        }
+      }
+      const res = await patchPlans(src.id, (u) => ({ ...u, items: [...(u.items || []).filter((x: any) => !(x.file_id === fid && (x.sub || "") === sub)), item], ...(byKey ? { by_key: { ...(u.by_key || {}), ...byKey } } : {}), updated_at: new Date().toISOString() }));
       return json({ ok: true, item, total: res.items.length });
     }
     return json({ ok: false, error: "Неизвестное действие" }, 400);

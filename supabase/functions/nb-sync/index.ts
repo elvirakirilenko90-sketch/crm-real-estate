@@ -187,6 +187,102 @@ function parseFloorRows(rows: string[][], st: St = () => null): Unit[] {
   return out;
 }
 
+// ---------- формат 5: шахматка «пары» (Грінвіч, Degas): строка «6 ЭТАЖ | 1.601 | 2-комн | 1.602 | Продано …»,
+// ниже «площадь | м2», «цена | цена м²», «Планировка» (ссылка на PDF планировки квартиры). Статус — текстом рядом с номером:
+// «Продано / Инвесторская / коммерция» — не в продаже, тип квартиры («1-комн», «смарт») — свободна.
+// Под шахматкой — калькулятор: «Первый взнос в %» → цена м² для каждого ПВ и сроки 12/24/36 — из него берём условия рассрочки.
+// Включается только для ЖК с meta.chess = "dot_pairs".
+let dotPairs = false;
+const DOT_NO = /^\d{1,2}\.\d{3}(?:\s*\/\s*\d{1,2}[.,]\d{3})?$/;
+const DOT_FL = /^(-?\d{1,2})\s*(?:этаж|поверх)/i;
+const DOT_BUSY = /продан|инвест|коммерц|комерц|бронь|резерв|не\s*прод/i;
+type DotCalc = { base_pm2: number; months: number[]; rows: { pct: number; pm2: number }[]; gifts: string[] };
+let dotLinks: Record<string, string> = {}; let dotCalc: DotCalc | null = null;
+function linkAt(ws: any, r: number, c: number): string | null {
+  if (!ws) return null; const rg = XLSX.utils.decode_range(ws["!ref"] || "A1"); const R = r + rg.s.r, C = c + rg.s.c;
+  const cell = ws["!data"]?.[R]?.[C] ?? ws[XLSX.utils.encode_cell({ r: R, c: C })];
+  const t = String(cell?.l?.Target || ""); return (t.match(/\/d\/([A-Za-z0-9_-]{20,})/) || t.match(/[?&]id=([A-Za-z0-9_-]{20,})/) || [])[1] || null;
+}
+function parseDots(rows: string[][], ws: any): Unit[] {
+  const out: Unit[] = []; const seen = new Set<string>();
+  const cell = (r: number, c: number) => String(rows[r]?.[c] ?? "").trim();
+  for (let r = 0; r < rows.length; r++) {
+    let floor: number | null = null;
+    for (let c = 0; c < 4 && floor == null; c++) { const m = cell(r, c).match(DOT_FL); if (m) floor = Number(m[1]); }
+    if (floor == null) continue;
+    const row = rows[r] || [];
+    for (let c = 0; c < row.length; c++) {
+      const no = cell(r, c).replace(/\s+/g, ""); if (!DOT_NO.test(no)) continue;
+      // статус / тип — ближайшая текстовая ячейка справа (у объединённых квартир «2.605/2.606» через пустую)
+      let status = ""; for (let k = c + 1; k <= c + 2 && !status; k++) { const t = cell(r, k); if (t && !DOT_NO.test(t.replace(/\s+/g, ""))) status = t; }
+      const num1 = (rr: number) => { for (let k = c; k <= c + 1; k++) { const n = num(cell(rr, k)); if (n != null) return n; } return null; };
+      const area = num1(r + 1); const total = num(cell(r + 2, c));
+      let pm2: number | null = null; for (let k = c + 1; k <= c + 2 && pm2 == null; k++) { const n = num(cell(r + 2, k)); if (n != null && n >= 100 && n < 5000) pm2 = n; }
+      const plan = linkAt(ws, r + 3, c) || linkAt(ws, r + 3, c + 1);
+      const sec = (no.match(/^(\d{1,2})\./) || [])[1] || null;
+      const key = `${sec || ""}|${no}`; if (seen.has(key)) continue; seen.add(key);
+      const busy = !status || DOT_BUSY.test(status); const hasPrice = !!(total && total >= 5000);
+      if (plan) dotLinks[no] = plan;
+      out.push({ key, no, section: sec, floor, rooms: /смарт|студ/i.test(status) ? 0 : roomsOf(status), area: area || null, pm2: pm2 ?? (total && area ? Math.round(total / area) : null), total: hasPrice ? total : null,
+        note: status || null, type: /коммерц|комерц/i.test(status) || floor <= 0 && /коммерц/i.test(status) ? "commercial" : "apartment", free: !busy && hasPrice });
+    }
+  }
+  // калькулятор: строка «Цена м2 при 100%», строка сроков (12 / 24 / 36), строки «… | 40% | …» с ценой м² и подарками
+  let base: number | null = null; const months: number[] = []; const calcRows: { pct: number; pm2: number }[] = []; const gifts: string[] = [];
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r] || [];
+    const bi = row.findIndex((x) => /цена\s*м2\s*при\s*100/i.test(String(x))); if (bi >= 0) for (let k = bi + 1; k < bi + 6 && base == null; k++) { const n = num(row[k]); if (n && n > 100) base = n; }
+    if (!months.length) { const ms = row.map((x) => String(x).trim()).filter((x) => /^(6|12|18|24|30|36|48|60)$/.test(x)).map(Number); if (ms.length >= 2 && row.some((x) => String(x).trim() === "") ) { const r2 = (rows[r + 1] || []).join(" "); if (/месяц|місяц/i.test(r2)) months.push(...ms); } }
+    const pi = row.findIndex((x) => /^\d{2,3}\s*%$/.test(String(x).trim()));
+    if (pi > 0 && base) { const pct = Number(String(row[pi]).replace(/\D/g, "")); const pm2 = (() => { for (let k = pi - 1; k >= Math.max(0, pi - 3); k--) { const n = num(row[k]); if (n && n > 100 && n < 5000) return n; } return null; })();
+      if (pm2 && pct > 0 && pct < 100 && !calcRows.some((x) => x.pct === pct)) calcRows.push({ pct, pm2 });
+      for (const x of row) { const t = String(x).trim(); if (/подар/i.test(t) && !gifts.includes(`${pct}%: ${t}`)) gifts.push(`${pct}%: ${t}`); } }
+    for (const x of row) { const t = String(x).trim(); if (/^\(\+\).*подар/i.test(t) && !gifts.includes(t)) gifts.push(t); }
+  }
+  if (base && calcRows.length && months.length && !dotCalc) dotCalc = { base_pm2: base, months, rows: calcRows, gifts };
+  return out;
+}
+
+// ---------- формат 6: шахматка «коды» (Одеська Чайка): ячейка «№5.3.4(19)» = блок.поверх.стояк(номер квартиры),
+// над ней «1-но ком.», ещё выше «ціна,м2» (число), под ней цена квартиры или «продано / бронь / шоурум».
+// Площадь — ближайшее число слева в строке номера или строке над ней (у каждой группы этажей своя колонка площади).
+// Статус: текст под номером + заливка по легенде (красный — продано, жёлтый — бронь). Секция — из заголовка «13 секція …».
+// Включается только для ЖК с meta.chess = "hash_codes".
+let hashCodes = false;
+const HC_NO = /^№\s*(\d+)\.(\d+)\.(\d+)\s*\(\s*(\d+)\s*\)\s*(.*)$/;
+const HC_BUSY = /прода|прдано|бронь|резерв|шоурум|шоу-рум|не\s*прод/i;
+function parseHash(rows: string[][], st: St = () => null): Unit[] {
+  const out: Unit[] = []; const seen = new Set<string>();
+  const cell = (r: number, c: number) => String(rows[r]?.[c] ?? "").trim();
+  const isNo = (t: string) => HC_NO.test(t);
+  let section: string | null = null;
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r] || [];
+    for (const x of row) { const m = String(x).match(/^(\d{1,2})\s*секц/i); if (m) { section = m[1]; break; } }
+    for (let c = 0; c < row.length; c++) {
+      const m = cell(r, c).match(HC_NO); if (!m) continue;
+      const floor = Number(m[2]), pos = Number(m[3]), flat = m[4], extra = m[5].trim();
+      const below = cell(r + 1, c); const roomsTxt = cell(r - 1, c);
+      let pm2: number | null = null;
+      for (let k = r - 1; k >= Math.max(0, r - 4) && pm2 == null; k--) { if (isNo(cell(k, c))) break; const n = num(cell(k, c)); if (n != null && n >= 300 && n < 5000) pm2 = n; }
+      const hint = roomsTxt.match(/(\d{3,4})\s*\$/); if (pm2 == null && hint) pm2 = Number(hint[1]);
+      let area: number | null = null;
+      for (let k = c - 1; k >= 0 && area == null; k--) for (const rr of [r, r - 1]) { const t = cell(rr, k); const n = /^\d{2,3}([.,]\d+)?$/.test(t) ? num(t) : null; if (n != null && n >= 15 && n <= 250) { area = n; break; } }
+      const bn = /[a-zа-яіїє]{4}/i.test(below.replace(/у\.?\s*[еоe]\.?|\$/gi, "")) ? null : num(below);
+      let total = bn != null && bn >= 5000 ? bn : null;
+      if (total && pm2 && !area) area = Math.round(total / pm2 * 100) / 100;
+      if (!total && area && pm2 && !below) total = null; // пустая ячейка цены — квартиры нет в продаже
+      const busy = HC_BUSY.test(below) || [st(r, c), st(r + 1, c)].includes("busy");
+      const sec = section; const no = flat;
+      const key = `${sec || ""}|${no}`; if (seen.has(key)) continue; seen.add(key);
+      out.push({ key, no, section: sec, floor, rooms: roomsOf(roomsTxt), area, pm2: pm2 ?? (total && area ? Math.round(total / area) : null), total,
+        note: [`№${m[1]}.${m[2]}.${m[3]}`, `стояк ${pos}`, roomsTxt.replace(/\d{3,4}\s*\$/, "").trim(), extra, busy && below && !num(below) ? below : ""].filter(Boolean).join(" · "),
+        type: "apartment", free: !busy && !!total });
+    }
+  }
+  return out;
+}
+
 // ---------- формат 3: шахматка без подписей (номер вида «2-1/6/1», ниже площадь, статус, цена, цена м²) ----------
 const CODE = /^\d+(?:-\d+)?\/\d+\/\d+$/;
 function parseCodes(rows: string[][], st: St = () => null): Unit[] {
@@ -276,7 +372,7 @@ function parseWorkbook(buf: Uint8Array, info?: any[]): Unit[] {
     // если статусы написаны текстом в ячейках квартир — верим тексту, цвета на этом листе не используем
     let chess = parseChess(rows, tools.st); let byText = false;
     if ((chess.textMarked || 0) >= 3) { chess = parseChess(rows); byText = true; }
-    const best = (floorRows ? [parseFloorRows(rows, tools.st)] : [chess, parseCodes(rows, tools.st), parseTable(rows, tools.st)]).sort((x, y) => y.length - x.length)[0];
+    const best = (dotPairs ? [parseDots(rows, wb.Sheets[name])] : hashCodes ? [parseHash(rows, tools.st)] : floorRows ? [parseFloorRows(rows, tools.st)] : [chess, parseCodes(rows, tools.st), parseTable(rows, tools.st)]).sort((x, y) => y.length - x.length)[0];
     info?.push({ sheet: name, styles: useStyles, byText, legend: tools.legend, units: best.length, free: best.filter((u) => u.free).length });
     for (const u of best) { if (!seen.has(u.key)) { seen.add(u.key); all.push(u); } }
   }
@@ -285,7 +381,7 @@ function parseWorkbook(buf: Uint8Array, info?: any[]): Unit[] {
 
 // ---------- расчёт рассрочки ----------
 // Условия ЖК: список вариантов (ПВ / срок / удорожание / % годовых) + общие скидки. Вариант по умолчанию — default_idx.
-type Variant = { first_pct?: number; months?: number; until?: string; markup_m2?: number; markup_pct?: number; annual_rate?: number };
+type Variant = { first_pct?: number; months?: number; until?: string; markup_m2?: number; markup_pct?: number; annual_rate?: number; disc_pct?: number; queue?: string };
 type Plan = { variants?: Variant[]; default_idx?: number; scheme?: string; first_disc_from?: number; first_disc_pct?: number; full_disc_pct?: number; note?: string } & Variant;
 const variantsOf = (p: Plan): Variant[] => Array.isArray(p.variants) && p.variants.length ? p.variants : (p.first_pct != null || p.months || p.until ? [p] : []);
 function monthsUntil(d: string | undefined, now = new Date()): number | null {
@@ -297,7 +393,7 @@ function calc(u: Unit, p: Plan) {
   const base = u.total ?? (u.area && u.pm2 ? u.area * u.pm2 : null);
   if (base == null) return null;
   const vs = variantsOf(p); const v: Variant = vs[Math.min(Number(p.default_idx) || 0, Math.max(0, vs.length - 1))] || {};
-  const price = base + (u.area || 0) * (Number(v.markup_m2) || 0) + base * (Number(v.markup_pct) || 0) / 100;
+  const price = (base + (u.area || 0) * (Number(v.markup_m2) || 0) + base * (Number(v.markup_pct) || 0) / 100) * (1 - (Number(v.disc_pct) || 0) / 100);
   const pct = Number(v.first_pct) || 0;
   const months = monthsUntil(v.until) ?? (Number(v.months) || 0);
   const first = price * pct / 100;
@@ -311,6 +407,32 @@ function calc(u: Unit, p: Plan) {
   return { base: R(base), price: R(price), first_pct: pct, first: R(first - disc), first_disc: R(disc), rest: R(rest), months: months || null, monthly: R(monthly),
     full_price: R(base * (1 - (Number(p.full_disc_pct) || 0) / 100)), variants: vs.length,
     ...(diff ? { scheme: "diff", monthly_last: R(rest / months * (1 + r)), interest: R(rest * r * (months + 1) / 2) } : {}) };
+}
+// Сегменты условий внутри ЖК (meta.queue_rules + variant.queue): секция, номер, файл, этаж [от, до], цена м² [от, до].
+// Как во фронтенде (nbRuleOf): первое подходящее правило; квартире — только варианты её сегмента, по умолчанию — тот же ПВ и срок,
+// что у default_idx, иначе минимальный ПВ с самым длинным сроком. Нет вариантов сегмента — только 100% оплата.
+function ruleOf(meta: any, u: Unit): any {
+  const re = (s: string, f?: string) => { try { return new RegExp(s, f); } catch { return null; } };
+  for (const r of meta?.queue_rules || []) {
+    if (r.sections && !r.sections.map(String).includes(String(u.section || ""))) continue;
+    if (r.key && !re(r.key, "i")?.test(u.key)) continue;
+    if (r.no && !re(r.no)?.test(String(u.no || "").trim())) continue;
+    if (Array.isArray(r.floors) && (u.floor == null || (r.floors[0] != null && u.floor < r.floors[0]) || (r.floors[1] != null && u.floor > r.floors[1]))) continue;
+    if (Array.isArray(r.pm2) && (u.pm2 == null || (r.pm2[0] != null && u.pm2 < r.pm2[0]) || (r.pm2[1] != null && u.pm2 > r.pm2[1]))) continue;
+    return r;
+  }
+  return null;
+}
+function planOf(meta: any, u: Unit): Plan {
+  const p: Plan = meta?.plan || {}; const vs = variantsOf(p);
+  if (!vs.some((v) => v.queue)) return p;
+  const r = ruleOf(meta, u); const q = r?.queue != null ? String(r.queue) : null;
+  const own = vs.filter((v) => !v.queue || String(v.queue) === q);
+  if (!own.length) return { ...p, variants: [], first_pct: undefined, months: undefined, until: undefined };
+  const def = vs[Number(p.default_idx) || 0];
+  let i = own.findIndex((v) => Number(v.first_pct) === Number(def?.first_pct) && Number(v.months) === Number(def?.months));
+  if (i < 0) { const mn = Math.min(...own.map((v) => Number(v.first_pct) || 0)); const best = own.filter((v) => (Number(v.first_pct) || 0) === mn).sort((a, b) => (Number(b.months) || 0) - (Number(a.months) || 0))[0]; i = own.indexOf(best); }
+  return { ...p, variants: own, default_idx: i };
 }
 const hasMarkup = (p: Plan) => variantsOf(p).some((v) => v.markup_m2 || v.markup_pct || v.annual_rate);
 
@@ -418,7 +540,7 @@ async function store(src: any, units: Unit[] | null, fileName: string | null, tr
   if (units) {
     const rows = units.map((u) => {
       const o: any = oldBy.get(u.key);
-      const c = u.free ? calc(u, plan) : null;
+      const c = u.free ? calc(u, planOf(src.meta, u)) : null;
       let hist = o?.price_history || [];
       if (o && u.total != null && o.total_price != null && Number(o.total_price) !== u.total) { hist = [...hist, { at: now, from: Number(o.total_price), to: u.total }].slice(-20); nChanged++; }
       if (!o && u.free) nNew++;
@@ -454,18 +576,40 @@ async function store(src: any, units: Unit[] | null, fileName: string | null, tr
 // Пересчёт без скачивания (новые условия рассрочки, или срок «до даты» сократился)
 async function recalc(src: any) {
   const plan: Plan = src.meta?.plan || {};
-  const { data } = await db.from("nb_units").select("id,area,price_m2,total_price,unit_key,unit_no").eq("nb_source_id", src.id).eq("status", "free");
+  const { data } = await db.from("nb_units").select("id,area,price_m2,total_price,unit_key,unit_no,section,floor").eq("nb_source_id", src.id).eq("status", "free");
   for (const o of data || []) {
-    const c = calc({ key: o.unit_key, no: o.unit_no, section: null, floor: null, rooms: null, area: o.area == null ? null : Number(o.area), pm2: o.price_m2 == null ? null : Number(o.price_m2), total: o.total_price == null ? null : Number(o.total_price), note: null, type: "", free: true }, plan);
+    const uu: Unit = { key: o.unit_key, no: o.unit_no, section: o.section, floor: o.floor, rooms: null, area: o.area == null ? null : Number(o.area), pm2: o.price_m2 == null ? null : Number(o.price_m2), total: o.total_price == null ? null : Number(o.total_price), note: null, type: "", free: true };
+    const c = calc({ key: o.unit_key, no: o.unit_no, section: null, floor: null, rooms: null, area: o.area == null ? null : Number(o.area), pm2: o.price_m2 == null ? null : Number(o.price_m2), total: o.total_price == null ? null : Number(o.total_price), note: null, type: "", free: true }, planOf(src.meta, uu));
     await db.from("nb_units").update({ calc: c, first_payment_pct: c?.first_pct ?? null, first_payment_amount: c?.first ?? null, installment_months: c?.months ?? null, monthly_payment: c?.monthly ?? null,
       has_price_increase: hasMarkup(plan) }).eq("id", o.id);
   }
   return (data || []).length;
 }
 
+// Грінвіч: ссылки на планировки из шахматки → meta.unit_plans.links (их обрабатывает nb-unit-plans),
+// условия из калькулятора застройщика → meta.plan (если meta.plan_auto = true). Прежние условия сохраняются в plan_history.
+async function applyDots(src: any) {
+  const { data: fresh } = await db.from("nb_sources").select("meta").eq("id", src.id).maybeSingle(); const meta = fresh?.meta || src.meta || {};
+  const up = { ...(meta.unit_plans || {}), links: { ...(meta.unit_plans?.links || {}), ...dotLinks } };
+  const next: any = { ...meta, unit_plans: up };
+  if (dotCalc && meta.plan_auto) {
+    const c = dotCalc; const variants: any[] = [];
+    for (const r of c.rows.sort((a, b) => a.pct - b.pct)) for (const m of c.months) variants.push({ first_pct: r.pct, months: m, markup_m2: Math.round(r.pm2 - c.base_pm2) });
+    const sig = JSON.stringify(variants);
+    const def = Math.max(0, variants.findIndex((v) => v.first_pct === (meta.plan?.variants?.[meta.plan?.default_idx || 0]?.first_pct ?? c.rows[0]?.pct) && v.months === Math.max(...c.months)));
+    if (sig !== JSON.stringify((meta.plan?.variants || []).map((v: any) => ({ first_pct: v.first_pct, months: v.months, markup_m2: v.markup_m2 })))) {
+      next.plan_history = [...(meta.plan_history || []), { at: new Date().toISOString(), plan: meta.plan || null }].slice(-10);
+      next.plan = { ...(meta.plan || {}), variants, default_idx: def, note: `Из калькулятора застройщика: цена м² при 100% — ${c.base_pm2}; ПВ ${c.rows.map((r) => `${r.pct}% → +$${Math.round(r.pm2 - c.base_pm2)}/м²`).join(", ")}; срок ${c.months.join("/")} мес., без процентов.${c.gifts.length ? " Акции: " + c.gifts.join("; ") : ""}` };
+    }
+    next.plan_auto_at = new Date().toISOString(); next.plan_gifts = c.gifts;
+  }
+  await db.from("nb_sources").update({ meta: next }).eq("id", src.id);
+  src.meta = next;
+}
+
 async function syncSource(src: any, trigger: string, email: string | null) {
   if (src.meta?.price_mode === "upload") { const n = await recalc(src); return { recalculated: n, note: "Прайс загружается файлом — пересчитали рассрочку" }; }
-  floorRows = src.meta?.chess === "floor_rows";
+  floorRows = src.meta?.chess === "floor_rows"; dotPairs = src.meta?.chess === "dot_pairs"; hashCodes = src.meta?.chess === "hash_codes"; dotLinks = {}; dotCalc = null;
   if (src.kind !== "gdrive") return store(src, null, null, trigger, email, "Автообновление работает для папок Google Drive. Для сайта загрузите прайс файлом.");
   try {
     const pinned = (Array.isArray(src.meta?.price_files) ? src.meta.price_files : []).map((x: any) => ({ id: fileIdOf(x.id || x), name: x.name || "Прайс", gsheet: !!x.gsheet || /spreadsheets/.test(String(x.id || x)), s: 99 })).filter((x: any) => x.id);
@@ -483,6 +627,7 @@ async function syncSource(src: any, trigger: string, email: string | null) {
         else lastErr = `В файле «${f.name}» не нашли квартир`;
       } catch (e) { lastErr = `${f.name}: ${(e as Error).message}`; }
     }
+    if (all.length && dotPairs) await applyDots(src);
     if (all.length) return store(src, all, used.join(", "), trigger, email, null);
     return store(src, null, null, trigger, email, lastErr || "Не удалось прочитать прайс");
   } catch (e) { return store(src, null, null, trigger, email, (e as Error).message); }
@@ -510,10 +655,10 @@ Deno.serve(async (req) => {
     }
     if (body.colors && body.source_id) { // проверка: статусы по цвету легенды, по каждому файлу и листу
       const src = (srcs || []).find((x: any) => x.id === Number(body.source_id)); if (!src) return json({ ok: false });
-      floorRows = src.meta?.chess === "floor_rows";
+      floorRows = src.meta?.chess === "floor_rows"; dotPairs = src.meta?.chess === "dot_pairs"; hashCodes = src.meta?.chess === "hash_codes"; dotLinks = {}; dotCalc = null;
       const pin = (Array.isArray(src.meta?.price_files) ? src.meta.price_files : []).map((x: any) => ({ id: fileIdOf(x.id || x), name: x.name || "Прайс", gsheet: !!x.gsheet, s: 99 }));
       const files = pin.length ? pin : (await findPriceFiles(src.handle)).filter((f) => f.s >= 4).slice(0, 6); const out: any[] = [];
-      for (const f of files) { const info: any[] = []; try { const u = parseWorkbook(await download(f), info); out.push({ file: f.name, units: u.length, free: u.filter((x) => x.free).length, sheets: info, sample: body.sample ? u.filter((x) => x.free).slice(0, 40) : undefined }); } catch (e) { out.push({ file: f.name, error: (e as Error).message }); } }
+      for (const f of files) { const info: any[] = []; try { const u = parseWorkbook(await download(f), info); out.push({ file: f.name, units: u.length, free: u.filter((x) => x.free).length, sheets: info, sample: body.sample ? u.filter((x) => x.free).slice(0, 40) : undefined, links: body.sample ? Object.keys(dotLinks).length : undefined, calc: body.sample ? dotCalc : undefined }); } catch (e) { out.push({ file: f.name, error: (e as Error).message }); } }
       return json({ ok: true, out });
     }
     if (body.media && body.source_id) { // только собрать визуализации и планировки
@@ -545,7 +690,7 @@ Deno.serve(async (req) => {
       const src = await own(Number(body.source_id)); if (!src) return json({ ok: false, error: "ЖК не найден" });
       const b64 = String(body.b64 || ""); if (!b64 || b64.length > 20_000_000) return json({ ok: false, error: "Файл пустой или больше 15 МБ" });
       const buf = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-      floorRows = src.meta?.chess === "floor_rows";
+      floorRows = src.meta?.chess === "floor_rows"; dotPairs = src.meta?.chess === "dot_pairs"; hashCodes = src.meta?.chess === "hash_codes"; dotLinks = {}; dotCalc = null;
       const units = parseWorkbook(buf).map((u) => ({ ...u, key: `${fileTag(String(body.name || "файл"))}|${u.key}` }));
       if (!units.length) return json({ ok: false, error: "В файле не нашли квартир. Нужны колонки «№ / Площадь / Цена» или шахматка." });
       src.meta = { ...(src.meta || {}), price_mode: body.keep_drive ? src.meta?.price_mode : "upload" };

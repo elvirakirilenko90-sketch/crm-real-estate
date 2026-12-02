@@ -9509,7 +9509,7 @@ function nbCalcUnit(u, plan, v, pct, months){
   const base = u.total_price != null ? Number(u.total_price) : (area && u.price_m2 ? area * Number(u.price_m2) : null);
   if(base == null) return null;
   const vv = v || {};
-  const price = base + area * (Number(vv.markup_m2) || 0) + base * (Number(vv.markup_pct) || 0) / 100;
+  const price = (base + area * (Number(vv.markup_m2) || 0) + base * (Number(vv.markup_pct) || 0) / 100) * (1 - (Number(vv.disc_pct) || 0) / 100);
   const p = pct !== "" && pct != null ? Number(pct) : Number(vv.first_pct) || 0;
   const m = months !== "" && months != null ? Number(months) : (nbMonthsUntil(vv.until) ?? (Number(vv.months) || 0));
   const first = price * p / 100;
@@ -9551,9 +9551,9 @@ const nbTermKey = (v) => v.until ? "until" : (v.months ? String(Number(v.months)
 // Подходит ли вариант под выбранные в фильтре ПВ и срок (готовые значения из условий администратора)
 const nbVariantFits = (v, first, term) => (!first || String(Number(v.first_pct)) === String(first)) && (!term || nbTermKey(v) === term);
 const nbUsd = (n) => n == null || !isFinite(n) ? "—" : "$" + Math.round(n).toLocaleString("ru-RU").replace(/,/g, " ");
-const nbVariantLabel = (v, lang) => [v.queue ? `${v.queue} ${tr(lang,"очередь")}` : null, v.first_pct != null && v.first_pct !== "" ? `${tr(lang,"ПВ")} ${v.first_pct}%` : null,
+const nbVariantLabel = (v, lang) => [v.queue_label ? v.queue_label : v.queue ? `${v.queue} ${tr(lang,"очередь")}` : null, v.first_pct != null && v.first_pct !== "" ? `${tr(lang,"ПВ")} ${v.first_pct}%` : null,
   v.until ? `${tr(lang,"до")} ${new Date(v.until).toLocaleDateString("ru-RU", {month:"2-digit", year:"numeric"})}` : v.months ? `${v.months} ${tr(lang,"мес")}` : null,
-  Number(v.markup_m2) ? `+$${v.markup_m2}/м²` : null, Number(v.markup_pct) ? `+${v.markup_pct}%` : null, Number(v.annual_rate) ? `${v.annual_rate}% ${tr(lang,"годовых")}` : null].filter(Boolean).join(" · ") || tr(lang,"Без условий");
+  Number(v.markup_m2) ? `+$${v.markup_m2}/м²` : null, Number(v.markup_pct) ? `+${v.markup_pct}%` : null, Number(v.disc_pct) ? `−${v.disc_pct}%` : null, Number(v.annual_rate) ? `${v.annual_rate}% ${tr(lang,"годовых")}` : null].filter(Boolean).join(" · ") || tr(lang,"Без условий");
 const nbSyncLine = (sync, lang) => { if(!sync?.at) return null; const d = new Date(sync.at).toLocaleDateString("ru-RU", {day:"2-digit", month:"2-digit"});
   return sync.ok ? [`🔄 ${d}`, sync.free != null && `${sync.free} ${tr(lang,"свободных")}`, sync.new ? `+${sync.new} ${tr(lang,"новых")}` : null, sync.sold ? `${sync.sold} ${tr(lang,"продано")}` : null, sync.changed ? `${sync.changed} ${tr(lang,"цен изменилось")}` : null].filter(Boolean).join(" · ") : `⚠ ${d}: ${sync.error}`; };
 const nbFileToB64 = (file) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = rej; r.readAsDataURL(file); });
@@ -9581,6 +9581,9 @@ function nbRuleOf(u, meta){
     if(r.sections && !r.sections.map(String).includes(nbHouseOf(u))) continue;
     if(r.key && !nbRe(r.key, "i")?.test(String(u.unit_key || ""))) continue;
     if(r.no && !nbRe(r.no)?.test(String(u.unit_no || "").trim())) continue;
+    // floors [от, до] и pm2 [от, до] — сегмент условий внутри секции (Одеська Чайка: сторона дома и этаж)
+    if(Array.isArray(r.floors) && (u.floor == null || (r.floors[0] != null && u.floor < r.floors[0]) || (r.floors[1] != null && u.floor > r.floors[1]))) continue;
+    if(Array.isArray(r.pm2) && (u.price_m2 == null || (r.pm2[0] != null && Number(u.price_m2) < r.pm2[0]) || (r.pm2[1] != null && Number(u.price_m2) > r.pm2[1]))) continue;
     return r;
   }
   return null;
@@ -9596,7 +9599,7 @@ function nbVariantFor(v, u, meta){
   if(nbFullOnly(u)) return {};
   if(!v || !Object.keys(v).length) return v; const q = nbUnitQueue(u, meta); if(nbVarFits(v, q)) return v;
   const own = nbPlanVariants(meta).filter(x => nbVarFits(x, q));
-  return own.find(x => Number(x.first_pct) === Number(v.first_pct)) || own[0] || v;
+  return own.find(x => Number(x.first_pct) === Number(v.first_pct) && Number(x.months) === Number(v.months)) || own.find(x => Number(x.first_pct) === Number(v.first_pct)) || own[0] || (q != null && nbPlanVariants(meta).some(x => x.queue) ? {} : v);
 }
 // Предложение «ПВ от X% — скидка Y% на первый взнос»: тот же срок очереди, ПВ = порог скидки.
 // null — если скидки нет, она закончилась или выбранный вариант уже с таким ПВ.
@@ -9710,7 +9713,7 @@ function nbUnitToItem(u, source, vs, lang, {full=false, pos=null}={}){
   const c = nbCalcUnit(u, plan, {});
   const office = u.property_type === "commercial" && /офис|офіс/i.test(String(u.note || ""));
   const roomsTxt = office ? L("Офис","Офіс") : u.property_type === "commercial" ? L("Коммерческое помещение","Комерційне приміщення") : u.rooms == null ? L("Квартира","Квартира") : u.rooms === 0 ? L("Студия","Студія") : `${u.rooms}-${L("комнатная квартира","кімнатна квартира")}`;
-  const house = nbUnitSection(u, source.meta), queue = nbUnitQueue(u, source.meta);
+  const house = nbUnitSection(u, source.meta), queue = nbRuleOf(u, source.meta)?.hide ? null : nbUnitQueue(u, source.meta);
   const desc = [plan.client_text,
     [queue && `${L("Очередь","Черга")} ${queue}`, house && `${nbSectionWord(source.meta) ? L("Секция","Секція") : L("Дом","Будинок")} ${house}`, u.floor != null && `${u.floor} ${L("этаж","поверх")}`, u.area && `${u.area} м²`, u.price_m2 && `${nbUsd(u.price_m2)}/м²`].filter(Boolean).join(" · ")].filter(Boolean).join("\n\n");
   // преимущества — только по выбранным вариантам, чтобы не обещать клиенту условий, которых нет в расчёте
@@ -10067,7 +10070,7 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
             {!firstImport && u.first_seen_at && Date.parse(u.first_seen_at) > week && <span className="nbStatus">{tr(lang,"новая")}</span>}
             {last && Date.parse(last.at) > week && <span className={cn("nbStatus", last.to > last.from && "busy")}>{last.to > last.from ? "↑" : "↓"} {nbUsd(last.from)}</span>}</span></div>
           {nbUnitPromos(u, source.meta).map((p, i) => <small key={"pt" + i} style={{display:"block", color:"#B45309"}}>🔥 {p.text}</small>)}
-          <div className="nbUnitFacts">{[nbUnitQueue(u, source.meta) && source.meta?.queue_rules?.length && `${nbUnitQueue(u, source.meta)} ${tr(lang,"очередь")}`, nbUnitSection(u, source.meta) && `${tr(lang,"Секция")} ${nbUnitSection(u, source.meta)}`, u.floor != null && `${u.floor} ${tr(lang,"эт.")}`, u.rooms != null && (u.rooms === 0 ? tr(lang,"студия") : `${u.rooms} ${tr(lang,"комн.")}`), u.area && `${u.area} м²`, u.price_m2 && `${nbUsd(u.price_m2)}/м²`].filter(Boolean).join(" · ")}</div>
+          <div className="nbUnitFacts">{[nbUnitQueue(u, source.meta) && source.meta?.queue_rules?.length && !nbRuleOf(u, source.meta)?.hide && `${nbUnitQueue(u, source.meta)} ${tr(lang,"очередь")}`, nbUnitSection(u, source.meta) && `${tr(lang,"Секция")} ${nbUnitSection(u, source.meta)}`, u.floor != null && `${u.floor} ${tr(lang,"эт.")}`, u.rooms != null && (u.rooms === 0 ? tr(lang,"студия") : `${u.rooms} ${tr(lang,"комн.")}`), u.area && `${u.area} м²`, u.price_m2 && `${nbUsd(u.price_m2)}/м²`].filter(Boolean).join(" · ")}</div>
           <div className="nbUnitCalc">
             <div><small>{tr(lang,"Цена")}</small><b>{nbUsd(c?.base)}</b></div>
             {c && c.price > c.base + 1 && <div><small>{tr(lang,"В рассрочку")}</small><b>{nbUsd(c.price)}</b></div>}
