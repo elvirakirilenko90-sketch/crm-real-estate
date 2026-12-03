@@ -10098,7 +10098,7 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
           const secs = new Map(); units.forEach(u => { const k = nbUnitSection(u, source.meta); const own = nbOwnVariants(u, source.meta);
             const mx = own.length ? Math.max(...own.map(x => Number(x.months) || 0)) : 0; secs.set(k, Math.max(secs.get(k) ?? 0, mx)); });
           const list = [...secs].sort((a, b) => b[1] - a[1] || Number(b[0]) - Number(a[0]));
-          return <small className="muted" style={{display:"block", margin:"2px 0 6px"}}>{list.map(([k, mx]) => `${tr(lang,"Секция")} ${k} — ${mx ? `${tr(lang,"Рассрочка до")} ${mx} ${tr(lang,"мес")}` : tr(lang,"только 100% оплата")}`).join(" · ")}</small>; })()}</>}
+          return <small className="muted" style={{display:"block", margin:"2px 0 6px"}}>{list.map(([k, mx]) => `${tr(lang,"Секция")} ${k} — ${mx ? `${tr(lang,"до")} ${mx} ${tr(lang,"мес")}` : tr(lang,"только 100% оплата")}`).join(" · ")}</small>; })()}</>}
       {variants.length === 1 && <small className="muted">{tr(lang,"Условия")}: {nbVariantLabel(v, lang)}</small>}
       {!variants.length && <small className="muted">{tr(lang,"Администратор ещё не задал условия рассрочки — показаны цены без расчёта")}</small>}
       <div className="nbCalcVars">
