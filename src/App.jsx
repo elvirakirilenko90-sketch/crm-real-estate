@@ -9509,9 +9509,11 @@ function nbCalcUnit(u, plan, v, pct, months){
   const base = u.total_price != null ? Number(u.total_price) : (area && u.price_m2 ? area * Number(u.price_m2) : null);
   if(base == null) return null;
   const vv = v || {};
-  const price = (base + area * (Number(vv.markup_m2) || 0) + base * (Number(vv.markup_pct) || 0) / 100) * (1 - (Number(vv.disc_pct) || 0) / 100);
+  let price = (base + area * (Number(vv.markup_m2) || 0) + base * (Number(vv.markup_pct) || 0) / 100) * (1 - (Number(vv.disc_pct) || 0) / 100);
   const p = pct !== "" && pct != null ? Number(pct) : Number(vv.first_pct) || 0;
   const m = months !== "" && months != null ? Number(months) : (nbMonthsUntil(vv.until) ?? (Number(vv.months) || 0));
+  const tier = (Array.isArray(vv.disc_tiers) ? vv.disc_tiers : []).filter(t => p >= Number(t[0])).sort((a, b) => b[0] - a[0])[0];
+  if(tier) price = price * (1 - Number(tier[1]) / 100);
   const first = price * p / 100;
   // скидка на ПВ может быть акцией до даты (plan.first_disc_until) — после неё не применяется
   const fd = nbFirstDisc(plan);
@@ -9520,7 +9522,7 @@ function nbCalcUnit(u, plan, v, pct, months){
   // plan.scheme = "diff": тело долга равными частями, % годовых — на остаток, платёж каждый месяц уменьшается
   const diff = plan?.scheme === "diff" && r > 0 && m > 0 && rest > 0;
   const monthly = m > 0 && rest > 0 ? (diff ? rest / m + rest * r : r > 0 ? rest * r / (1 - Math.pow(1 + r, -m)) : rest / m) : null;
-  const std = {base, price, pct:p, first:first - disc, disc, rest, months:m || null, monthly, full:base * (1 - (nbFullDisc(plan)) / 100),
+  const std = {base, price, tier_pct:tier ? Number(tier[1]) : 0, pct:p, first:first - disc, disc, rest, months:m || null, monthly, full:base * (1 - (nbFullDisc(plan)) / 100),
     ...(diff ? {diff:true, monthly_last:rest / m * (1 + r), interest:rest * r * (m + 1) / 2, rate:Number(vv.annual_rate)} : {})};
   // Свои формулы ЖК (калькулятор застройщика): считаются поверх стандартных, пустая формула = стандартная
   const F = plan?.formulas || {};
@@ -9551,7 +9553,7 @@ const nbTermKey = (v) => v.until ? "until" : (v.months ? String(Number(v.months)
 // Подходит ли вариант под выбранные в фильтре ПВ и срок (готовые значения из условий администратора)
 const nbVariantFits = (v, first, term) => (!first || String(Number(v.first_pct)) === String(first)) && (!term || nbTermKey(v) === term);
 const nbUsd = (n) => n == null || !isFinite(n) ? "—" : "$" + Math.round(n).toLocaleString("ru-RU").replace(/,/g, " ");
-const nbVariantLabel = (v, lang) => [v.queue_label ? v.queue_label : v.queue ? `${v.queue} ${tr(lang,"очередь")}` : null, v.first_pct != null && v.first_pct !== "" ? `${tr(lang,"ПВ")} ${v.first_pct}%` : null,
+const nbVariantLabel = (v, lang) => v?.chip ? `${v.months} ${tr(lang,"мес")} · ${tr(lang,"ПВ мин.")}` : [v.queue_label ? v.queue_label : v.queue ? `${v.queue} ${tr(lang,"очередь")}` : null, v.first_pct != null && v.first_pct !== "" ? `${tr(lang,"ПВ")} ${v.first_pct}%` : null,
   v.until ? `${tr(lang,"до")} ${new Date(v.until).toLocaleDateString("ru-RU", {month:"2-digit", year:"numeric"})}` : v.months ? `${v.months} ${tr(lang,"мес")}` : null,
   Number(v.markup_m2) ? `+$${v.markup_m2}/м²` : null, Number(v.markup_pct) ? `+${v.markup_pct}%` : null, Number(v.disc_pct) ? `−${v.disc_pct}%` : null, Number(v.annual_rate) ? `${v.annual_rate}% ${tr(lang,"годовых")}` : null].filter(Boolean).join(" · ") || tr(lang,"Без условий");
 const nbSyncLine = (sync, lang) => { if(!sync?.at) return null; const d = new Date(sync.at).toLocaleDateString("ru-RU", {day:"2-digit", month:"2-digit"});
@@ -9595,8 +9597,18 @@ const nbUnitQueue = (u, meta) => { const r = nbRuleOf(u, meta); return r?.queue 
 const nbVarFits = (v, q) => !v?.queue || q == null || String(v.queue) === String(q);
 // Переуступка / «только 100% оплата» в примечании шахматки — рассрочку не считаем и не показываем
 const nbFullOnly = (u) => /100\s*%\s*оплат|переуступ/i.test(String(u?.note || ""));
+// plan.seg_chips (Одеська Чайка): менеджер выбирает только срок, а ПВ и надбавку CRM берёт из условий сегмента квартиры
+// (секция / сторона дома / этаж). Список кнопок — по срокам, без повторов по сегментам.
+const nbSegChips = (meta) => [...new Set(nbPlanVariants(meta).map(x => Number(x.months)).filter(n => n > 0))].sort((a, b) => a - b).map(m => ({chip:true, months:m}));
+const nbPanelVariants = (meta) => meta?.plan?.seg_chips ? nbSegChips(meta) : nbPlanVariants(meta);
 function nbVariantFor(v, u, meta){
   if(nbFullOnly(u)) return {};
+  if(v?.chip){ const q = nbUnitQueue(u, meta); const own = nbPlanVariants(meta).filter(x => x.queue != null && String(x.queue) === String(q));
+    if(!own.length) return {};
+    const minPct = (l) => l.sort((a, b) => (Number(a.first_pct) || 0) - (Number(b.first_pct) || 0))[0];
+    const same = own.filter(x => Number(x.months) === v.months); if(same.length) return minPct(same);
+    const shorter = own.filter(x => Number(x.months) < v.months); const pool = shorter.length ? shorter : own;
+    const m = (shorter.length ? Math.max : Math.min)(...pool.map(x => Number(x.months) || 0)); return minPct(pool.filter(x => Number(x.months) === m)); }
   if(!v || !Object.keys(v).length) return v; const q = nbUnitQueue(u, meta); if(nbVarFits(v, q)) return v;
   const own = nbPlanVariants(meta).filter(x => nbVarFits(x, q));
   return own.find(x => Number(x.first_pct) === Number(v.first_pct) && Number(x.months) === Number(v.months)) || own.find(x => Number(x.first_pct) === Number(v.first_pct)) || own[0] || (q != null && nbPlanVariants(meta).some(x => x.queue) ? {} : v);
@@ -9605,6 +9617,11 @@ function nbVariantFor(v, u, meta){
 // null — если скидки нет, она закончилась или выбранный вариант уже с таким ПВ.
 function nbDiscOffer(u, meta, v){
   const plan = meta?.plan || {}, {from, pct} = nbFirstDisc(plan);
+  const cv = nbVariantFor(v || {}, u, meta) || {};
+  if(Array.isArray(cv.disc_tiers) && cv.disc_tiers.length && !nbFullOnly(u)){
+    const t = cv.disc_tiers.filter(x => Number(x[0]) > (Number(cv.first_pct) || 0)).sort((a, b) => a[0] - b[0])[0]; if(!t) return null;
+    const c = nbCalcUnit(u, plan, cv, Number(t[0])), c0 = nbCalcUnit(u, plan, {...cv, disc_tiers:[]}, Number(t[0]));
+    return c && c0 ? {...c, disc:c0.price - c.price, disc_pct:Number(t[1]), from:Number(t[0]), tiers:cv.disc_tiers} : null; }
   if(!from || !pct) return null;
   if(nbFullOnly(u)) return null;
   const cur = nbVariantFor(v || {}, u, meta) || {}; if(Number(cur.first_pct) >= from) return null;
@@ -9767,7 +9784,9 @@ function NbPlanModal({s, lang, onClose, onSaved}){
   const setV = (i, patch) => setVariants(variants.map((v, k) => k === i ? {...v, ...patch} : v));
   const numOr = (x) => x === "" || x == null ? undefined : Number(String(x).replace(",", "."));
   const cleanPlan = () => ({variants:variants.map(v => Object.fromEntries(Object.entries({first_pct:numOr(v.first_pct), months:v.until ? undefined : numOr(v.months), until:v.until || undefined,
-      markup_m2:numOr(v.markup_m2), markup_pct:numOr(v.markup_pct), annual_rate:numOr(v.annual_rate), queue:v.queue || undefined}).filter(([, x]) => x !== undefined && !Number.isNaN(x)))).filter(v => Object.keys(v).length),
+      markup_m2:numOr(v.markup_m2), markup_pct:numOr(v.markup_pct), annual_rate:numOr(v.annual_rate), queue:v.queue || undefined,
+      // поля, которые в этом окне не редактируются (подпись сегмента, скидка варианта, ступени скидки за ПВ) — сохраняем как были
+      queue_label:v.queue_label || undefined, disc_pct:numOr(v.disc_pct), disc_tiers:Array.isArray(v.disc_tiers) && v.disc_tiers.length ? v.disc_tiers : undefined}).filter(([, x]) => x !== undefined && !Number.isNaN(x)))).filter(v => Object.keys(v).length),
     client_text:clientText.trim() || undefined,
     default_idx:def, first_disc_from:numOr(extra.first_disc_from), first_disc_pct:numOr(extra.first_disc_pct), full_disc_pct:numOr(extra.full_disc_pct), note:extra.note.trim() || undefined,
     formulas:Object.fromEntries(Object.entries(formulas).map(([k, x]) => [k, String(x || "").trim()]).filter(([, x]) => x)),
@@ -9776,9 +9795,12 @@ function NbPlanModal({s, lang, onClose, onSaved}){
   const save = async (after) => {
     setBusy("save"); setMsg("");
     // акции по квартирам и срок акции на ПВ задаются не в этом окне — сохраняем как были
-    const plan = JSON.parse(JSON.stringify({unit_promos:m0.plan?.unit_promos, first_disc_until:m0.plan?.first_disc_until, full_disc_until:m0.plan?.full_disc_until, promos_auto:m0.plan?.promos_auto, ...cleanPlan()}));
+    const plan = JSON.parse(JSON.stringify({unit_promos:m0.plan?.unit_promos, first_disc_until:m0.plan?.first_disc_until, full_disc_until:m0.plan?.full_disc_until, promos_auto:m0.plan?.promos_auto,
+      scheme:m0.plan?.scheme, seg_chips:m0.plan?.seg_chips, ...cleanPlan()}));
     const v0 = plan.variants[Math.min(def, plan.variants.length - 1)] || {};
-    const price_files = files.split(/\s+/).map(x => x.trim()).filter(Boolean).map(id => ({id}));
+    // у файла остаётся прежнее имя: по нему CRM различает секции (без имени все файлы назывались бы «Прайс» и читался бы только первый)
+    const oldFiles = Array.isArray(m0.price_files) ? m0.price_files : [];
+    const price_files = files.split(/\s+/).map(x => x.trim()).filter(Boolean).map(id => { const o = oldFiles.find(f => (f.id || f) === id); return o && typeof o === "object" ? {...o, id} : {id}; });
     // ПВ и срок по умолчанию дублируем в старые поля — по ним работают фильтры и подписи на карточке
     const meta = {...m0, plan, price_mode:mode === "upload" ? "upload" : undefined, price_files:price_files.length ? price_files : undefined,
       media:(media.renders.length || media.layouts.length) ? {...(m0.media || {}), renders:media.renders, layouts:media.layouts} : m0.media,
@@ -9929,12 +9951,12 @@ function nbRoomsFill(units){
 const NB_AREA_RANGES = [[0,35,"до 35 м²"],[35,45,"35–45 м²"],[45,60,"45–60 м²"],[60,80,"60–80 м²"],[80,100,"80–100 м²"],[100,1e9,"от 100 м²"]];
 function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName}){
   const plan = source.meta?.plan || {};
-  const variants = nbPlanVariants(source.meta);
+  const variants = nbPanelVariants(source.meta);
   const [units,setUnits] = useState(null);
   const [open,setOpen] = useState(true);
   // Вариант: подходящий под фильтры раздела, иначе — вариант по умолчанию. Менеджер только выбирает, не вписывает.
   const [vi,setVi] = useState(() => { const k = prefer && (prefer.first || prefer.term) ? variants.findIndex(v => nbVariantFits(v, prefer.first, prefer.term)) : -1;
-    return k >= 0 ? k : Math.min(Number(plan.default_idx) || 0, Math.max(0, variants.length - 1)); });
+    return k >= 0 ? k : plan.seg_chips ? Math.max(0, variants.length - 1) : Math.min(Number(plan.default_idx) || 0, Math.max(0, variants.length - 1)); });
   const pct = "", months = "";
   const [f,setF] = useState({rooms:"", area:"", budget:"", monthly:"", floorMin:"", floorMax:"", type:"apartment", q:""});
   const [sort,setSort] = useState("price");
