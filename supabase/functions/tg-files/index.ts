@@ -1,4 +1,4 @@
-// tg-files v4 (01.12.2026; v4: после копирования файла ленты ссылка в CRM переключается на /api/f; v3: webp не превращается в стикер; v2: пауза между отправками — у Telegram лимит ~20 сообщений в минуту в канал, retry_after при 429) — хранение файлов CRM в закрытом Telegram-канале (решение владельца).
+// tg-files v5 (07.12.2026: ссылки на картинки ЖК переключаются на /api/f; v4 01.12.2026: v4: после копирования файла ленты ссылка в CRM переключается на /api/f; v3: webp не превращается в стикер; v2: пауза между отправками — у Telegram лимит ~20 сообщений в минуту в канал, retry_after при 429) — хранение файлов CRM в закрытом Telegram-канале (решение владельца).
 // Шаг 1 (этот файл): копирование файлов ленты новостей и презентаций из Supabase Storage в канал, с проверкой.
 // Из Supabase ничего не удаляет (только по команде владельца «чисть»).
 // Секрет: TG_FILES_BOT_TOKEN (Supabase → Edge Functions → Secrets). Ключ вызова: crm_private_settings.tg_files_key.
@@ -79,7 +79,8 @@ Deno.serve(async (req) => {
         // проверка: бот может получить файл обратно, размер совпадает
         const g: any = await tg("getFile", { file_id: d.file_id });
         const verified = !!g?.ok && (!f.size || !g.result.file_size || Number(g.result.file_size) === Number(f.size));
-        await db.from("tg_files").insert({ bucket: f.bucket, path: f.path, size: f.size, mime: f.mime, file_id: d.file_id, file_unique_id: d.file_unique_id, message_id: m.message_id, verified });
+        // upsert: файл, пересохранённый под тем же именем, копируется заново и запись обновляется
+        await db.from("tg_files").upsert({ bucket: f.bucket, path: f.path, size: f.size, mime: f.mime, file_id: d.file_id, file_unique_id: d.file_unique_id, message_id: m.message_id, verified, created_at: new Date().toISOString() }, { onConflict: "bucket,path" });
         // лента новостей: сразу переключаем ссылку в CRM на копию в Telegram (старая ссылка — в tg_files_url_backup)
         if (verified && f.bucket === "news-media") {
           const oldUrl = `${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/news-media/${f.path}`, newUrl = `https://crm-real-estate-qcco.vercel.app/api/f?p=news-media/${f.path}`;
@@ -89,6 +90,11 @@ Deno.serve(async (req) => {
             await db.from("news_media").update({ media_url: newUrl }).eq("id", x.id);
           }
           if ((rows || []).length) await db.from("tg_files").update({ urls_rewritten: true }).eq("bucket", f.bucket).eq("path", f.path);
+        }
+        // v5 (07.12.2026): картинки ЖК и PDF подборок — ссылки в настройках ЖК и в подборках клиентов → /api/f (с Диска / из Telegram)
+        if (verified && f.bucket === "presentations") {
+          const { data: n } = await db.rpc("tg_rewrite_urls", { p_bucket: f.bucket, p_path: f.path });
+          if (Number(n) > 0) await db.from("tg_files").update({ urls_rewritten: true }).eq("bucket", f.bucket).eq("path", f.path);
         }
         out.push({ path: `${f.bucket}/${f.path}`, size: f.size, verified });
       } catch (e) { out.push({ path: `${f.bucket}/${f.path}`, error: (e as Error).message }); }

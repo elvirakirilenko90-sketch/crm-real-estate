@@ -7,6 +7,7 @@
 // v8 (19.11.2026): Удобний — код «ПК-поверх-стояк» (2-17-6) → план поверху + контур квартири (meta.unit_plans.pk_plans).
 // v9 (19.11.2026): планы по ключу квартиры (meta.unit_plans.by_key, Одеські Традиції): план квартиры + план этажа с контуром;
 //     альтернатива «50% ежемесячного платежа» (row.half) для строк оплаты — из nb_units.calc.alts.
+// v18 (07.12.2026): картинки и планы по адресу /api/f считаются своими (не через прокси ?img=).
 // v13 (02.12.2026): Times — pk_plans по группам этажей (3–7, 8–15, 16–17), офисы «оф.2-…» тоже.
 // v12 (02.12.2026): рассрочка с % на остаток (row.diff) — поля для убывающего платежа и полного графика; старые подборки дополняются (withDiff).
 // v11 (23.11.2026): by_key → flat_plan с hq (отдельный чёткий план квартиры для вкладки «Квартира»); combo — только запасной вариант.
@@ -27,7 +28,8 @@ const clean = (t: unknown, max = 4000): string | null => {
   return s ? s.slice(0, max) : null;
 };
 const num = (v: unknown) => { const n = Number(String(v ?? "").replace(/[^\d.]/g, "")); return Number.isFinite(n) && n > 0 ? n : null; };
-const own = (u: string) => u.startsWith(`${URL_}/storage/`);
+// свои файлы: хранилище CRM или /api/f (07.12.2026: картинки ЖК — с Диска застройщика / из Telegram, не из Supabase)
+const own = (u: string) => u.startsWith(`${URL_}/storage/`) || u.startsWith("https://crm-real-estate-qcco.vercel.app/api/f?");
 
 async function selectionByToken(token: string) {
   if (!/^[a-f0-9]{48}$/.test(token)) return null;
