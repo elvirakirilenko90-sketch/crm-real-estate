@@ -15,10 +15,11 @@ const TOKEN = process.env.TG_FILES_BOT_TOKEN || "";
 
 export const config = { maxDuration: 30 };
 
-// оригинал файла с Google Drive (файл открыт «всем, у кого есть ссылка»): lh3 =s0 отдаёт исходный размер
+// картинка с Google Drive (файл открыт «всем, у кого есть ссылка»). =w2000 — ширина до 2000 px (меньше не увеличивает):
+// оригиналы застройщиков бывают по 6 МБ и грузятся на телефоне 15+ с; 2000 px — то же качество, что было в CRM и PDF
 async function fromDrive(id, res) {
   if (!/^[A-Za-z0-9_-]{20,80}$/.test(id)) return false;
-  const f = await fetch(`https://lh3.googleusercontent.com/d/${id}=s0`, { redirect: "follow" }).catch(() => null);
+  const f = await fetch(`https://lh3.googleusercontent.com/d/${id}=w2000`, { redirect: "follow" }).catch(() => null);
   const type = f?.headers.get("content-type") || "";
   if (!f || !f.ok || !f.body || !/^image\//.test(type)) return false;
   res.status(200);
