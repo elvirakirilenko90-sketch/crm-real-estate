@@ -5,6 +5,8 @@
 // 2) getFile → скачиваем у Telegram и отдаём потоком; ключ бота (TG_FILES_BOT_TOKEN, Vercel → Environment Variables) наружу не попадает;
 // 3) ответ кэшируется на CDN Vercel на год — повторные открытия не ходят в Telegram;
 // 4) файла нет в Telegram (ещё не перенесён или больше 20 МБ) → перенаправляем на прежнюю ссылку Supabase.
+// 07.12.2026: &d=<id файла Google Drive> — картинка ЖК, взятая с Диска застройщика: сначала берём её прямо с Диска
+// (оригинал, без пересжатия), при сбое Диска — копию из Telegram, затем Supabase. CDN Vercel кэширует Диск на 30 дней.
 import { Readable } from "node:stream";
 
 const SB = "https://stvinrjyfuskqddcxzjv.supabase.co";
@@ -13,13 +15,31 @@ const TOKEN = process.env.TG_FILES_BOT_TOKEN || "";
 
 export const config = { maxDuration: 30 };
 
+// оригинал файла с Google Drive (файл открыт «всем, у кого есть ссылка»): lh3 =s0 отдаёт исходный размер
+async function fromDrive(id, res) {
+  if (!/^[A-Za-z0-9_-]{20,80}$/.test(id)) return false;
+  const f = await fetch(`https://lh3.googleusercontent.com/d/${id}=s0`, { redirect: "follow" }).catch(() => null);
+  const type = f?.headers.get("content-type") || "";
+  if (!f || !f.ok || !f.body || !/^image\//.test(type)) return false;
+  res.status(200);
+  res.setHeader("Content-Type", type);
+  const len = f.headers.get("content-length"); if (len) res.setHeader("Content-Length", len);
+  // застройщик может заменить картинку на Диске — обновится в CRM не позже чем через 30 дней
+  res.setHeader("Cache-Control", "public, max-age=86400, s-maxage=2592000, stale-while-revalidate=86400");
+  Readable.fromWeb(f.body).pipe(res);
+  return true;
+}
+
 export default async function handler(req, res) {
+  // картинки собираются в PDF через canvas (crossOrigin) — разрешаем чтение с любого адреса
+  res.setHeader("Access-Control-Allow-Origin", "*");
   const p = String(req.query.p || "").replace(/^\/+/, "");
   const m = p.match(/^(news-media|presentations)\/(.+)$/);
   if (!m) return res.status(400).send("bad path");
   const [, bucket, path] = m;
   const fallback = `${SB}/storage/v1/object/public/${bucket}/${path.split("/").map(encodeURIComponent).join("/")}`;
   try {
+    if (req.query.d && !req.headers.range && await fromDrive(String(req.query.d), res)) return;
     const q = `${SB}/rest/v1/tg_files?select=file_id,mime&verified=eq.true&bucket=eq.${encodeURIComponent(bucket)}&path=eq.${encodeURIComponent(path)}&limit=1`;
     const row = (await (await fetch(q, { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } })).json())?.[0];
     if (!row || !TOKEN) return res.redirect(302, fallback);
