@@ -3202,7 +3202,13 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
         const src = (srcs || []).find(x => x.id === sid); if(!src) continue;
         const all = (units || []).filter(u => u.nb_source_id === sid); const pm = nbPosMap(all);
         const vs = nbPanelVariants(src.meta); const v = src.meta?.plan?.seg_chips ? vs[0] : vs[Math.min(Number(src.meta?.plan?.default_idx) || 0, Math.max(0, vs.length - 1))];
-        all.filter(u => picked[u.id] && (!u.status || u.status === "free")).forEach(u => items.push(nbUnitToItem(u, src, v ? [v] : [], lang, {pos:pm.get(u.id)})));
+        all.filter(u => picked[u.id] && (!u.status || u.status === "free")).forEach(u => {
+          // первая строка расчёта — от взноса клиента из карточки (если он больше минимального ПВ застройщика), вторая — стандартные условия
+          const base = v ? nbVariantFor(v, u, src.meta) : null; const r = (rows || []).find(x => x.unit_id === u.id);
+          const mine = base && Object.keys(base).length && r?.months && r.first_pay > 0 && Number(r.price_inst) > 0 && (() => { const c0 = nbCalcUnit(u, src.meta?.plan || {}, base); return c0 && r.first_pay > c0.first + 1; })()
+            ? {...base, first_pct:Number(r.first_pay) / Number(r.price_inst) * 100} : null;
+          items.push(nbUnitToItem(u, src, mine ? [mine, base] : base ? [base] : [], lang, {pos:pm.get(u.id)}));
+        });
       }
       if(!items.length) return alert(T("Выбранные квартиры уже проданы — обновите подбор"));
       onSend?.(items);
@@ -9847,7 +9853,7 @@ function nbPosMap(units){
 // Строки таблицы оплаты — только варианты, которые выбрал менеджер
 function nbPaymentFor(u, plan, vs, withFull){
   const rows = vs.map(x => { const k = nbCalcUnit(u, plan, x); if(!k) return null;
-    return {pct:k.pct || 0, first:Math.round(k.first), disc:k.disc > 0 ? Math.round(k.disc) : null, disc_pct:k.disc > 0 ? nbFirstDisc(plan).pct || null : null, months:k.months || null, monthly:k.monthly != null ? Math.round(k.monthly) : null, total:Math.round(k.price - (k.disc || 0) + (k.diff ? k.interest : 0)),
+    return {pct:Math.round(k.pct || 0), first:Math.round(k.first), disc:k.disc > 0 ? Math.round(k.disc) : null, disc_pct:k.disc > 0 ? nbFirstDisc(plan).pct || null : null, months:k.months || null, monthly:k.monthly != null ? Math.round(k.monthly) : null, total:Math.round(k.price - (k.disc || 0) + (k.diff ? k.interest : 0)),
       rate:Number(x.annual_rate) || null, until:x.until ? String(x.until).slice(0, 10) : null,
       // убывающий платёж: для полного графика в презентации (остаток, срок, ставка)
       ...(k.diff ? {diff:true, monthly_last:Math.round(k.monthly_last), interest:Math.round(k.interest), rest:Math.round(k.rest * 100) / 100} : {})}; }).filter(Boolean).slice(0, 6);
