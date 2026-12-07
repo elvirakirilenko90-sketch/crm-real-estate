@@ -1,6 +1,6 @@
-// tg-files v5 (07.12.2026: ссылки на картинки ЖК переключаются на /api/f; v4 01.12.2026: v4: после копирования файла ленты ссылка в CRM переключается на /api/f; v3: webp не превращается в стикер; v2: пауза между отправками — у Telegram лимит ~20 сообщений в минуту в канал, retry_after при 429) — хранение файлов CRM в закрытом Telegram-канале (решение владельца).
+// tg-files v6 (07.12.2026 вечер: действие purge — удаление из Supabase перенесённых файлов по команде владельца «чисть»; v5 07.12.2026: ссылки на картинки ЖК переключаются на /api/f; v4 01.12.2026: v4: после копирования файла ленты ссылка в CRM переключается на /api/f; v3: webp не превращается в стикер; v2: пауза между отправками — у Telegram лимит ~20 сообщений в минуту в канал, retry_after при 429) — хранение файлов CRM в закрытом Telegram-канале (решение владельца).
 // Шаг 1 (этот файл): копирование файлов ленты новостей и презентаций из Supabase Storage в канал, с проверкой.
-// Из Supabase ничего не удаляет (только по команде владельца «чисть»).
+// Из Supabase удаляет только действием purge (команда владельца «чисть» 07.12.2026) и только файлы с проверенной копией в Telegram.
 // Секрет: TG_FILES_BOT_TOKEN (Supabase → Edge Functions → Secrets). Ключ вызова: crm_private_settings.tg_files_key.
 //   GET ?a=setup&key=…            — проверить бота, найти канал (по последнему посту в канале), сохранить tg_files_chat_id
 //   GET ?a=copy&key=…&limit=5     — скопировать до N файлов, ещё не скопированных (до 20 МБ), и проверить копии
@@ -101,5 +101,37 @@ Deno.serve(async (req) => {
     }
     return json({ ok: true, copied: out.filter((x) => x.verified).length, results: out });
   }
-  return json({ error: "a=setup|status|copy" }, 400);
+  // v6 (07.12.2026, команда владельца «чисть»): убрать из Supabase Storage файлы, у которых есть проверенная копия в Telegram.
+  //   GET ?a=purge&key=…&bucket=property-media&limit=100[&dry=1]
+  // Кандидаты — SQL tg_purge_candidates (копия проверена, файл не менялся после копирования, ссылок CRM на адрес Supabase нет).
+  // Перед удалением каждый файл ещё раз запрашивается у Telegram (getFile); не ответил — файл не трогаем. Архив: «Загрузки», crm-backup-2026-12-07-*.zip.
+  if (a === "purge") {
+    const bucket = String(u.searchParams.get("bucket") || "");
+    if (!["property-media", "presentations", "news-media"].includes(bucket)) return json({ error: "bucket?" }, 400);
+    const limit = Math.min(300, Math.max(1, Number(u.searchParams.get("limit") || 100)));
+    const { data: cand, error } = await db.rpc("tg_purge_candidates", { p_bucket: bucket, p_limit: limit });
+    if (error) return json({ error: error.message }, 500);
+    const { data: rows } = await db.from("tg_files").select("path,file_id,size").eq("bucket", bucket).in("path", (cand || []).map((c: any) => c.path));
+    const byPath = new Map((rows || []).map((r: any) => [r.path, r]));
+    const ok: string[] = [], skipped: any[] = []; const t0 = Date.now();
+    for (const c of cand || []) {
+      if (Date.now() - t0 > 90000) break;
+      const r: any = byPath.get(c.path);
+      const g: any = r?.file_id ? await tg("getFile", { file_id: r.file_id }) : null;
+      if (g?.ok && (!r.size || !g.result.file_size || Number(g.result.file_size) === Number(r.size))) ok.push(c.path);
+      else skipped.push({ path: c.path, why: g?.description || "нет копии" });
+    }
+    if (u.searchParams.get("dry")) return json({ ok: true, dry: true, would_remove: ok.length, skipped });
+    let removed = 0;
+    for (let i = 0; i < ok.length; i += 100) {
+      const part = ok.slice(i, i + 100);
+      const { data: del, error: de } = await db.storage.from(bucket).remove(part);
+      if (de) return json({ ok: false, removed, error: de.message, skipped });
+      removed += (del || []).length;
+      await db.from("tg_files").update({ purged_at: new Date().toISOString() }).eq("bucket", bucket).in("path", part);
+    }
+    const { data: more } = await db.rpc("tg_purge_candidates", { p_bucket: bucket, p_limit: 1 });
+    return json({ ok: true, removed, skipped, more: (more || []).length > 0 });
+  }
+  return json({ error: "a=setup|status|copy|purge" }, 400);
 });
