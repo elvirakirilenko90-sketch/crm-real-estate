@@ -5449,6 +5449,10 @@ function PropertyModal({property,setProperties,onClose,users,currentProfile,role
       }
 
       let storagePath = media?.storage_path || "";
+      // фото, перенесённое в Telegram: ссылка /api/f?p=property-media/<путь>&v=… — путь в Supabase берём из параметра p
+      if (!storagePath && media?.url && String(media.url).includes("/api/f?")) {
+        try { const pp = new URL(String(media.url), location.origin).searchParams.get("p") || ""; if (pp.startsWith("property-media/")) storagePath = pp.slice("property-media/".length); } catch {}
+      }
       if (!storagePath && media?.url) {
         const marker = "/property-media/";
         const pos = String(media.url).indexOf(marker);

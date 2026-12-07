@@ -34,8 +34,10 @@ async function fromDrive(id, res) {
 export default async function handler(req, res) {
   // картинки собираются в PDF через canvas (crossOrigin) — разрешаем чтение с любого адреса
   res.setHeader("Access-Control-Allow-Origin", "*");
+  // браузер не угадывает тип файла (в хранилище бывают .html — они не должны выполняться на нашем домене)
+  res.setHeader("X-Content-Type-Options", "nosniff");
   const p = String(req.query.p || "").replace(/^\/+/, "");
-  const m = p.match(/^(news-media|presentations)\/(.+)$/);
+  const m = p.match(/^(news-media|presentations|property-media)\/(.+)$/);
   if (!m) return res.status(400).send("bad path");
   const [, bucket, path] = m;
   const fallback = `${SB}/storage/v1/object/public/${bucket}/${path.split("/").map(encodeURIComponent).join("/")}`;
@@ -51,14 +53,18 @@ export default async function handler(req, res) {
     const f = await fetch(`https://api.telegram.org/file/bot${TOKEN}/${g.result.file_path}`, range ? { headers: { Range: range } } : {});
     if (!(f.ok || f.status === 206) || !f.body) return res.redirect(302, fallback);
     res.status(f.status);
-    res.setHeader("Content-Type", row.mime || f.headers.get("content-type") || "application/octet-stream");
+    // в браузере показываем только картинки (кроме svg), видео, аудио и PDF; остальное — скачиванием
+    const type = row.mime || f.headers.get("content-type") || "application/octet-stream";
+    const inline = /^(image\/(?!svg)|video\/|audio\/|application\/pdf)/i.test(type);
+    res.setHeader("Content-Type", inline ? type : "application/octet-stream");
+    if (!inline) res.setHeader("Content-Security-Policy", "sandbox");
     res.setHeader("Accept-Ranges", "bytes");
     if (f.status === 206 && f.headers.get("content-range")) res.setHeader("Content-Range", f.headers.get("content-range"));
     const len = f.headers.get("content-length") || (f.status === 200 && g.result.file_size ? String(g.result.file_size) : "");
     if (len) res.setHeader("Content-Length", len);
     // целый файл кэшируем на CDN на год; кусок (206) не кэшируем на CDN, чтобы кусок не отдали вместо целого файла
     res.setHeader("Cache-Control", f.status === 206 ? "private, max-age=3600" : "public, max-age=31536000, s-maxage=31536000, immutable");
-    res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(path.split("/").pop() || "file")}`);
+    res.setHeader("Content-Disposition", `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(path.split("/").pop() || "file")}`);
     Readable.fromWeb(f.body).pipe(res);
   } catch (e) {
     return res.redirect(302, fallback);
