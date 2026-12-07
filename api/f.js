@@ -7,6 +7,9 @@
 // 4) файла нет в Telegram (ещё не перенесён или больше 20 МБ) → перенаправляем на прежнюю ссылку Supabase.
 // 07.12.2026: &d=<id файла Google Drive> — картинка ЖК, взятая с Диска застройщика: сначала берём её прямо с Диска
 // (оригинал, без пересжатия), при сбое Диска — копию из Telegram, затем Supabase. CDN Vercel кэширует Диск на 30 дней.
+// 07.12.2026 вечер (после очистки Supabase): порядок — сначала копия из Telegram (это тот же файл 1600 px, что был в CRM;
+// Диск =w2000 в 1,5 раза тяжелее и при пачке запросов Google притормаживает), Диск — запасной путь. Telegram при пачке
+// запросов отвечает 429 «подождите» — ждём и повторяем, а не уходим на Supabase (там файла после очистки уже нет).
 import { Readable } from "node:stream";
 
 const SB = "https://stvinrjyfuskqddcxzjv.supabase.co";
@@ -15,11 +18,11 @@ const TOKEN = process.env.TG_FILES_BOT_TOKEN || "";
 
 export const config = { maxDuration: 30 };
 
-// картинка с Google Drive (файл открыт «всем, у кого есть ссылка»). =w2000 — ширина до 2000 px (меньше не увеличивает):
+// картинка с Google Drive (файл открыт «всем, у кого есть ссылка»). =w1600 — ширина до 1600 px, как у копий в CRM (меньше не увеличивает):
 // оригиналы застройщиков бывают по 6 МБ и грузятся на телефоне 15+ с; 2000 px — то же качество, что было в CRM и PDF
 async function fromDrive(id, res) {
   if (!/^[A-Za-z0-9_-]{20,80}$/.test(id)) return false;
-  const f = await fetch(`https://lh3.googleusercontent.com/d/${id}=w2000`, { redirect: "follow" }).catch(() => null);
+  const f = await fetch(`https://lh3.googleusercontent.com/d/${id}=w1600`, { redirect: "follow" }).catch(() => null);
   const type = f?.headers.get("content-type") || "";
   if (!f || !f.ok || !f.body || !/^image\//.test(type)) return false;
   res.status(200);
@@ -42,16 +45,26 @@ export default async function handler(req, res) {
   const [, bucket, path] = m;
   const fallback = `${SB}/storage/v1/object/public/${bucket}/${path.split("/").map(encodeURIComponent).join("/")}`;
   try {
-    if (req.query.d && !req.headers.range && await fromDrive(String(req.query.d), res)) return;
+    const drive = req.query.d && !req.headers.range ? String(req.query.d) : null;
     const q = `${SB}/rest/v1/tg_files?select=file_id,mime&verified=eq.true&bucket=eq.${encodeURIComponent(bucket)}&path=eq.${encodeURIComponent(path)}&limit=1`;
-    const row = (await (await fetch(q, { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } })).json())?.[0];
-    if (!row || !TOKEN) return res.redirect(302, fallback);
-    const g = await (await fetch(`https://api.telegram.org/bot${TOKEN}/getFile?file_id=${encodeURIComponent(row.file_id)}`)).json();
-    if (!g?.ok) return res.redirect(302, fallback);
+    const row = (await (await fetch(q, { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } })).json().catch(() => null))?.[0];
+    if (!row || !TOKEN) { if (drive && await fromDrive(drive, res)) return; return res.redirect(302, fallback); }
+    // getFile с повтором: при 429 Telegram говорит, сколько секунд подождать
+    let g = null;
+    for (let i = 0; i < 4; i++) {
+      g = await (await fetch(`https://api.telegram.org/bot${TOKEN}/getFile?file_id=${encodeURIComponent(row.file_id)}`)).json().catch(() => null);
+      if (g?.ok) break;
+      await new Promise((r) => setTimeout(r, Math.min(5, Number(g?.parameters?.retry_after) || 1) * 1000));
+    }
+    if (!g?.ok) { if (drive && await fromDrive(drive, res)) return; return res.redirect(302, fallback); }
     // видео на iPhone (Safari) просит файл кусками (Range) — передаём запрос куска в Telegram и отдаём 206
     const range = req.headers.range;
-    const f = await fetch(`https://api.telegram.org/file/bot${TOKEN}/${g.result.file_path}`, range ? { headers: { Range: range } } : {});
-    if (!(f.ok || f.status === 206) || !f.body) return res.redirect(302, fallback);
+    let f = null;
+    for (let i = 0; i < 3 && !(f && (f.ok || f.status === 206)); i++) {
+      if (i) await new Promise((r) => setTimeout(r, 800 * i));
+      f = await fetch(`https://api.telegram.org/file/bot${TOKEN}/${g.result.file_path}`, range ? { headers: { Range: range } } : {}).catch(() => null);
+    }
+    if (!f || !(f.ok || f.status === 206) || !f.body) { if (drive && await fromDrive(drive, res)) return; return res.redirect(302, fallback); }
     res.status(f.status);
     // в браузере показываем только картинки (кроме svg), видео, аудио и PDF; остальное — скачиванием
     const type = row.mime || f.headers.get("content-type") || "application/octet-stream";
