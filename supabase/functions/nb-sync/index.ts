@@ -1,3 +1,4 @@
+// v28 (07.12.2026 вечер): ручные картинки ЖК (manual) не стираются при обновлении материалов с Диска.
 // v27 (07.12.2026): формат pk_codes (Удобний: 3-23-1 без колонки подписей); цвета статусов ЖК (meta.status_colors).
 // Новобудови: еженедельное обновление наличия квартир и расчёт рассрочки по условиям каждого ЖК.
 //
@@ -512,7 +513,10 @@ async function collectMedia(src: any) {
   };
   const R = (await Promise.all(renders.slice(0, 14).map(copy))).filter(Boolean);
   const L = (await Promise.all(layouts.slice(0, 24).map(copy))).filter(Boolean);
-  return { renders: R, layouts: L, at: new Date().toISOString() };
+  // v28 (07.12.2026): картинки, добавленные вручную (manual: true — например, визуализации Акварель-7 с сайта застройщика;
+  // на Диске их нет), при обновлении с Диска не теряем. 07.12 в 22:47 обновление стёрло 4 фото дома А7 из презентаций.
+  const keep = (list: any[], cur: any[]) => [...cur, ...(list || []).filter((x: any) => x?.manual && x.url && !cur.some((c: any) => c.id === x.id))];
+  return { renders: keep(old.renders, R), layouts: keep(old.layouts, L), at: new Date().toISOString() };
 }
 const SKIP = /довер|догов|заяв|анкет|акт\b|рахун|счет/i;
 function score(name: string) {
