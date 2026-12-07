@@ -1,4 +1,6 @@
-// tiktok-screens-bot v5.1 (08.12.2026; v5.1: исправлено «0 0988527104» → +988527104 — сначала украинский номер, лишние обрывки по краям отбрасываются; v5: номер ищется и в первом сообщении / на обрезанном скриншоте, больше форматов номера, OCR-путаница букв и цифр, журнал промахов tg_bot_misses; v4 28.11.2026: v4: со скриншота — только имя, логин и сообщения клиента, служебное выбрасывается (extract.ts); дата по умолчанию — сегодня; v3: дата лида задним числом — в подписи «12.10» / «12.10.2025», в тексте «дата 12.10.2025») — Telegram-бот: менеджер присылает скриншот переписки / комментария TikTok
+// tiktok-screens-bot v6 (08.12.2026; v6: источник лида на выбор — TikTok / Instagram / Facebook: кнопки внизу чата
+//   (запоминается для сотрудника, tg_bot_prefs) или слово в подписи к скриншоту («інста», «фб», «тікток») — только для этого скриншота;
+// v5.1 (08.12.2026; v5.1: исправлено «0 0988527104» → +988527104 — сначала украинский номер, лишние обрывки по краям отбрасываются; v5: номер ищется и в первом сообщении / на обрезанном скриншоте, больше форматов номера, OCR-путаница букв и цифр, журнал промахов tg_bot_misses; v4 28.11.2026: v4: со скриншота — только имя, логин и сообщения клиента, служебное выбрасывается (extract.ts); дата по умолчанию — сегодня; v3: дата лида задним числом — в подписи «12.10» / «12.10.2025», в тексте «дата 12.10.2025») — Telegram-бот: менеджер присылает скриншот переписки / комментария TikTok
 // (или текст) → бесплатное распознавание (Vercel /api/ocr, Tesseract) → если есть телефон или Telegram-@ник →
 // лид в lead-inbox (platform "tiktok") → «Нераспределённые лиды». Без платного ИИ.
 // Секреты: TIKTOK_BOT_TOKEN — Supabase → Edge Functions → Secrets (ставит владелец, в код и БД не попадает).
@@ -14,7 +16,24 @@ const OCR_URL = "https://crm-real-estate-qcco.vercel.app/api/ocr";
 const AG = 1;
 const setting = async (k: string) => (await db.from("crm_private_settings").select("value").eq("key", k).maybeSingle()).data?.value || "";
 const tg = (method: string, body: unknown) => fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json()).catch(() => null);
-const say = (chat: number, text: string, reply?: number) => tg("sendMessage", { chat_id: chat, text, parse_mode: "HTML", disable_web_page_preview: true, ...(reply ? { reply_parameters: { message_id: reply, allow_sending_without_reply: true } } : {}) });
+// v6: площадки (источник в CRM задаёт lead-inbox: «Тик-Ток рабочий» / «Инстаграм рабочий» / «Фейсбук рабочий»)
+const PLAT: Record<string, { name: string; btn: string; src: string }> = {
+  tiktok: { name: "TikTok", btn: "🎵 TikTok", src: "Тик-Ток рабочий" },
+  instagram: { name: "Instagram", btn: "📸 Instagram", src: "Инстаграм рабочий" },
+  facebook: { name: "Facebook", btn: "📘 Facebook", src: "Фейсбук рабочий" },
+};
+const KB = { keyboard: [[{ text: PLAT.tiktok.btn }, { text: PLAT.instagram.btn }, { text: PLAT.facebook.btn }]], resize_keyboard: true, is_persistent: true, input_field_placeholder: "Скриншот або текст заявки" };
+// слово-площадка в подписи/тексте: «інста», «инстаграм», «ig», «фб», «facebook», «тікток», «tt»
+const PLAT_RE: [RegExp, string][] = [
+  [/(?<![\p{L}\d])(інст\p{L}*|инст\p{L}*|insta\p{L}*|ig)(?![\p{L}\d])/giu, "instagram"],
+  [/(?<![\p{L}\d])(фейсбук\p{L}*|фб|facebook|fb)(?![\p{L}\d])/giu, "facebook"],
+  [/(?<![\p{L}\d])(т[іи]к-?т[оа]к\p{L}*|tik-?tok|тт|tt)(?![\p{L}\d])/giu, "tiktok"],
+];
+function platOf(s: string): { plat: string | null; rest: string } {
+  for (const [re, p] of PLAT_RE) { re.lastIndex = 0; if (re.test(s)) { re.lastIndex = 0; return { plat: p, rest: s.replace(re, " ").replace(/\s{2,}/g, " ").trim() }; } }
+  return { plat: null, rest: s };
+}
+const say = (chat: number, text: string, reply?: number, kb = false) => tg("sendMessage", { chat_id: chat, text, parse_mode: "HTML", disable_web_page_preview: true, ...(reply ? { reply_parameters: { message_id: reply, allow_sending_without_reply: true } } : {}), ...(kb ? { reply_markup: KB } : {}) });
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]!));
 
 // --- номера телефонов (v5, 08.12.2026): форматы шире, чем в meta-webhook ---
@@ -129,14 +148,25 @@ Deno.serve(async (req) => {
     .find((x: any) => uname && String(x.telegram || "").trim().replace(/^https?:\/\/t\.me\//i, "").replace(/^@/, "").toLowerCase() === uname);
   if (!staff) { await say(chat, "Цей бот — для співробітників Pride. Додайте свій Telegram-нік у профіль CRM і напишіть ще раз.", mid); return new Response("ok"); }
 
+  // v6: выбранная площадка этого сотрудника (по умолчанию TikTok)
+  const pref = ((await db.from("tg_bot_prefs").select("platform").eq("chat_id", chat).maybeSingle()).data?.platform as string) || "tiktok";
+  // кнопка площадки внизу чата → запоминаем
+  const btn = Object.entries(PLAT).find(([, v]) => String(msg.text || "").trim() === v.btn || String(msg.text || "").trim().toLowerCase() === "/" + v.name.toLowerCase());
+  if (btn) {
+    await db.from("tg_bot_prefs").upsert({ chat_id: chat, platform: btn[0], updated_at: new Date().toISOString() });
+    await say(chat, `✅ Джерело: <b>${btn[1].name}</b>\nНаступні скриншоти підуть у CRM як «${btn[1].src}».\n\nДля одного скриншота можна вказати інше джерело в підписі: <code>інста</code>, <code>фб</code> або <code>тікток</code>.`, mid, true);
+    return new Response("ok");
+  }
   if (msg.text?.startsWith("/start")) {
-    await say(chat, "Надішліть сюди <b>скриншот</b> переписки або коментаря з TikTok (можна кілька) — я знайду номер телефону чи Telegram-@нік і створю лід у CRM («Нераспределённые лиды», джерело «Тик-Ток»).\n\nБез номера чи @ніка лід не створюю. Можна надіслати й просто текст.\nУ підписі до скриншоту можна вказати акаунт TikTok, напр. <code>@pride_tt</code>.\n\n📅 <b>Старий лід?</b> Напишіть дату в підписі до скриншоту: <code>12.10</code> або <code>12.10.2025</code> (у тексті — <code>дата 12.10.2025</code>). Без дати — сьогоднішня.");
+    await say(chat, `Зараз джерело: <b>${PLAT[pref].name}</b> — змінити кнопками внизу (🎵 TikTok / 📸 Instagram / 📘 Facebook).\n\n` + "Надішліть сюди <b>скриншот</b> переписки або коментаря (можна кілька) — я знайду номер телефону чи Telegram-@нік і створю лід у CRM («Нераспределённые лиды»).\n\nБез номера чи @ніка лід не створюю. Можна надіслати й просто текст.\nУ підписі до скриншоту можна вказати акаунт TikTok, напр. <code>@pride_tt</code>.\n\n📅 <b>Старий лід?</b> Напишіть дату в підписі до скриншоту: <code>12.10</code> або <code>12.10.2025</code> (у тексті — <code>дата 12.10.2025</code>). Без дати — сьогоднішня.", undefined, true);
     return new Response("ok");
   }
 
   const photo = msg.photo?.length ? msg.photo[msg.photo.length - 1].file_id : (msg.document?.mime_type?.startsWith("image/") ? msg.document.file_id : null);
   // дату вырезаем из подписи/текста, чтобы её цифры не склеились с номером телефона
-  const dt = pickDate(String(msg.text || msg.caption || ""), !photo);
+  // v6: площадка — слово в подписи/тексте (только для этого сообщения), иначе выбранная кнопкой
+  const pc = platOf(String(msg.text || msg.caption || "")); const plat = pc.plat || pref; const P = PLAT[plat];
+  const dt = pickDate(pc.rest, !photo);
   // @аккаунт TikTok из подписи — наш, а не ник клиента: из текста убираем
   const extraText = photo ? dt.rest.replace(/@[\w.]{3,40}/g, " ").trim() : dt.rest;
   let ex: ReturnType<typeof extract> | null = null, raw = "", ocrLines: Line[] = [];
@@ -160,27 +190,27 @@ Deno.serve(async (req) => {
     return new Response("ok");
   }
 
-  const caption = String(msg.caption || "").match(/@([\w.]{3,40})/)?.[1] || "";
+  const caption = pc.rest.match(/@([\w.]{3,40})/)?.[1] || "";
   // имя — как подписан клиент в TikTok; нет имени (точка, эмодзи) — его логин; нет и логина — «Клієнт TikTok»
   const login = ex?.login || "";
-  const nameLine = ex?.name || (login ? "@" + login : "Клієнт TikTok");
+  const nameLine = ex?.name || (login ? "@" + login : "Клієнт " + P.name);
   // дата лида: из подписи, иначе сегодня (Киев)
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Kiev" });
   const leadDate = dt.date || today;
-  const item = { platform: "tiktok", account: caption || "TikTok (скриншот)", kind: "dm", external_id: `tgshot:${chat}:${mid}`,
+  const item = { platform: plat, account: caption || `${P.name} (скриншот)`, kind: "dm", external_id: `tgshot:${chat}:${mid}`,
     from_id: ph[0] ? ph[0].replace(/\D/g, "").slice(-9) : null, nick: login || (ph.length ? "" : nick), name: nameLine, phone: ph[0] || null,
-    text: `${body}${nick && login ? `\nTelegram: @${nick}` : ""}\n— надіслав: ${staff.full_name || staff.email} (скриншот з TikTok)`,
+    text: `${body}${nick && login ? `\nTelegram: @${nick}` : ""}\n— надіслав: ${staff.full_name || staff.email} (скриншот з ${P.name})`,
     at: dt.date ? `${dt.date}T12:00:00+02:00` : new Date((msg.date || Date.now() / 1000) * 1000).toISOString(), lead_date: leadDate };
   const r = await fetch(`${URL_}/functions/v1/lead-inbox`, { method: "POST", headers: { "Content-Type": "application/json", "x-inbox-key": await setting("lead_inbox_key") }, body: JSON.stringify(item) }).then((x) => x.json()).catch(() => null);
   const res = r?.results?.[0] || {};
   const who = (nameLine ? nameLine + ", " : "") + (ph[0] || "@" + nick);
   const msgs: Record<string, string> = {
-    inbox_new: `✅ Лід створено: <b>${esc(who)}</b>\nДжерело: Тик-Ток → «Нераспределённые лиды».`,
+    inbox_new: `✅ Лід створено: <b>${esc(who)}</b>\nДжерело: ${P.src} → «Нераспределённые лиды».`,
     inbox_appended: `➕ Цей клієнт уже чекає в «Нераспределённых» — дописав повідомлення до нього (<b>${esc(who)}</b>).`,
     appended: `➕ Клієнт <b>${esc(who)}</b> уже є в CRM — дописав повідомлення в його картку.`,
     created: `✅ Лід створено і відразу призначено менеджеру: <b>${esc(who)}</b>.`,
     repeat: "Цей скриншот уже оброблено.",
   };
-  await say(chat, (msgs[res.result] || `⚠️ CRM відповіла: ${esc(res.result || "помилка")} ${esc(res.why || "")}`) + `\n📅 Дата ліда: ${ua(leadDate)}` + (body ? `\n💬 ${esc(body.split("\n").slice(0, 3).join(" / ").slice(0, 220))}` : "") + (ph.length > 1 ? `\nІнші номери на скриншоті: ${esc(ph.slice(1).join(", "))}` : ""), mid);
+  await say(chat, (msgs[res.result] || `⚠️ CRM відповіла: ${esc(res.result || "помилка")} ${esc(res.why || "")}`) + `\n🔖 Джерело: ${P.name}${pc.plat ? " (з підпису)" : ""} · 📅 Дата ліда: ${ua(leadDate)}` + (body ? `\n💬 ${esc(body.split("\n").slice(0, 3).join(" / ").slice(0, 220))}` : "") + (ph.length > 1 ? `\nІнші номери на скриншоті: ${esc(ph.slice(1).join(", "))}` : ""), mid, true);
   return new Response("ok");
 });
