@@ -3171,12 +3171,16 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
   const [terms,setTerms] = useState(null); const [form,setForm] = useState(null); const [rows,setRows] = useState(null);
   const [busy,setBusy] = useState(""); const [open,setOpen] = useState(false); const [picked,setPicked] = useState({});
   const lastOver = useRef({}); const [bare,setBare] = useState(false); // bare — менеджер попросил варианты без ремонта
+  const [media,setMedia] = useState({src:{}, unit:{}}); // фото ЖК и планировки квартир для карточек (как в «Аналитике»)
   const run = useCallback(async (over = {}) => {
     if(!leadId) return; setBusy("search"); lastOver.current = over;
     const [{data:t}, {data:r, error}] = await Promise.all([supabase.rpc("nb_lead_terms", {p_lead:leadId}), supabase.rpc("nb_match_lead", {p_lead:leadId, p_over:over, p_limit:40})]);
     const tt = t || {}; setTerms(tt);
     setForm(f => f || {first:tt.first ?? "", monthly:tt.monthly ?? "", budget:tt.budget ?? "", rooms:tt.rooms ?? "", district:tt.district ? NB_AM_DISTRICTS.find(d => nbDistrictKey(d) === nbDistrictKey(tt.district)) || tt.district : ""});
     setRows(error ? [] : (r || [])); setBusy("");
+    const ids = (r || []).map(x => x.unit_id), sids = [...new Set((r || []).map(x => x.source_id))];
+    if(ids.length){ const [{data:ss}, {data:us}] = await Promise.all([supabase.from("nb_sources").select("id,title,meta").in("id", sids), supabase.from("nb_units").select("id,nb_source_id,unit_key,unit_no,section,floor,rooms,area").in("id", ids)]);
+      const src = Object.fromEntries((ss || []).map(x => [x.id, x])); setMedia({src, unit:Object.fromEntries((us || []).map(u => [u.id, u]))}); }
   }, [leadId]);
   useEffect(() => { run({}); }, [run]);
   // условия, поправленные менеджером: пустое поле = условие не учитывать
@@ -3224,16 +3228,21 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
       </div>
       <Button variant="soft" onClick={search} disabled={busy === "search"}>🔎 {T("Подобрать по этим условиям")}</Button>
       {total === 0 && busy !== "search" && <p className="muted">{T("Подходящих квартир в наличии нет. Попробуйте изменить взнос, платёж или район.")}</p>}
-      {groups.map(([sid, g]) => <div key={sid} style={{display:"grid", gap:6}}>
-        <b style={{marginTop:6}}>{g.name}{g.district ? ` · ${T(g.district)}` : ""} <span className="muted">· {g.rows.length}</span>{g.rows[0]?.renovated ? <span style={{color:"#0D9488"}}> · 🛠 {T("с ремонтом")}</span> : null}</b>
-        {g.rows.map(r => <label key={r.unit_id} className={cn("matchItem", picked[r.unit_id] && "on")} style={{display:"flex", gap:10, alignItems:"flex-start", cursor:"pointer"}}>
-          <input type="checkbox" style={{width:20, height:20, marginTop:2, flex:"0 0 auto"}} checked={!!picked[r.unit_id]} onChange={e => setPicked({...picked, [r.unit_id]:e.target.checked})}/>
-          <span style={{display:"grid", gap:2, minWidth:0}}>
-            <span>№ {r.unit_no}{r.section ? ` · ${T("секц.")} ${r.section}` : ""}{r.floor != null ? ` · ${r.floor} ${T("эт.")}` : ""}{r.rooms != null ? ` · ${r.rooms === 0 ? T("студия") : `${r.rooms} ${T("комн.")}`}` : ""} · {r.area} м²</span>
-            <small>{T("Цена")} {nbUsd(r.price_full)}{r.months ? ` · ${T("в рассрочку")} ${nbUsd(r.price_inst)} · ${T("ПВ")} ${nbUsd(r.first_pay)} · ${nbUsd(r.monthly)} × ${r.months} ${T("мес")}` : ""}</small>
-          </span>
-        </label>)}
-      </div>)}
+      <div className="grid2 marketCards">{(rows || []).map(r => {
+        const src = media.src[r.source_id], u = media.unit[r.unit_id], on = !!picked[r.unit_id];
+        // фото: план квартиры (если есть), затем визуализации ЖК
+        const bk = src && u ? src.meta?.unit_plans?.by_key?.[u.unit_key] : null;
+        const plan = bk?.layout || bk?.combo || (src && u ? nbCardPlanFor(u, src.meta) : null);
+        const photos = [plan, ...((src?.meta?.media?.renders || []).filter(x => !x.off && x.url).map(x => x.url))].filter(Boolean).slice(0, 8);
+        const roomsTxt = r.rooms == null ? T("Квартира") : r.rooms === 0 ? T("Студия") : `${r.rooms}-${lang === "ru" ? "комнатная квартира" : "кімнатна квартира"}`;
+        return <ListingCard key={r.unit_id} photos={photos} photoHeight={200} frame={on ? "#0D9488" : undefined}
+          badges={<><span className="badge">🏗 {r.complex}</span>{r.renovated && <span className="badge" style={{background:"#dcfce7", color:"#166534"}}>🛠 {T("с ремонтом")}</span>}</>}
+          title={`${roomsTxt}, ${r.area} м²`}
+          location={[r.district && T(r.district), r.section && `${T("секц.")} ${r.section}`, r.floor != null && `${r.floor} ${T("эт.")}`, `№ ${r.unit_no}`].filter(Boolean).join(" · ")}
+          price={nbUsd(r.price_full)} priceSub={r.months ? <small className="muted" style={{display:"block", fontSize:12, fontWeight:600}}>{T("в рассрочку")} {nbUsd(r.price_inst)}</small> : null}
+          chips={[r.months && `${T("ПВ")} ${nbUsd(r.first_pay)}`, r.months && `${nbUsd(r.monthly)} × ${r.months} ${T("мес")}`, r.rooms != null && (r.rooms === 0 ? T("студия") : `${r.rooms} ${T("комн.")}`), `${r.area} м²`]}>
+          <Button variant={on ? "primary" : "soft"} className="full" style={{minHeight:46, fontWeight:800, borderRadius:14}} onClick={() => setPicked({...picked, [r.unit_id]:!on})}>{on ? `✓ ${T("В подборке")}` : `＋ ${T("Добавить в подборку")}`}</Button>
+        </ListingCard>; })}</div>
       {terms?.renovation && !bare && busy !== "search" && <Button variant="soft" onClick={showBare}>🧱 {T("Предложить варианты без ремонта")}</Button>}
       {total > 0 && <McBtn tone="dark" style={{minHeight:52, fontSize:15, background:"#0D9488", borderColor:"#0D9488", color:"#fff"}} disabled={!pickedIds.length || busy === "send"} onClick={send}>
         📨 {busy === "send" ? T("Готовим презентацию…") : `${T("Презентация клиенту")} · ${pickedIds.length}`}</McBtn>}
