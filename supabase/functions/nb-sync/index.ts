@@ -1,4 +1,4 @@
-// v27 (07.12.2026): формат pk_codes (Удобний: 3-23-1 без колонки подписей).
+// v27 (07.12.2026): формат pk_codes (Удобний: 3-23-1 без колонки подписей); цвета статусов ЖК (meta.status_colors).
 // Новобудови: еженедельное обновление наличия квартир и расчёт рассрочки по условиям каждого ЖК.
 //
 // Откуда берём квартиры (по ссылке nb_sources):
@@ -74,10 +74,19 @@ function fillOf(cell: any): string | null {
   const key = f.rgb ? String(f.rgb).slice(-6).toUpperCase() : f.theme != null ? `T${f.theme}:${Math.round((f.tint || 0) * 100)}` : null;
   return key && key !== "FFFFFF" && key !== "000000" ? key : null;
 }
-function colorTools(ws: any): { st: St; legend: Record<string, string> } {
+// v27: meta.status_colors = {free: ["92D050", …], reserved: ["FFFF00"]} — цвета статусов, заданные для ЖК (Удобний: зелёный = в продаже,
+// жёлтый = бронь, без заливки = продано; в легенде застройщика подписана только бронь). Если задан цвет свободных —
+// свободна только квартира этого цвета, любая другая заливка или её отсутствие = не в продаже.
+function colorTools(ws: any, sc?: any): { st: St; legend: Record<string, string> } {
   const ref = ws?.["!ref"]; if (!ref) return { st: () => null, legend: {} };
   const rg = XLSX.utils.decode_range(ref);
   const at = (r: number, c: number) => { const R = r + rg.s.r, C = c + rg.s.c; return ws["!data"]?.[R]?.[C] ?? (Array.isArray(ws) ? ws[R]?.[C] : undefined) ?? ws[XLSX.utils.encode_cell({ r: R, c: C })]; };
+  const free = Array.isArray(sc?.free) ? sc.free.map((x: string) => String(x).toUpperCase()) : [];
+  if (free.length) {
+    const busy = [...(sc.reserved || []), ...(sc.busy || []), ...(sc.sold || [])].map((x: string) => String(x).toUpperCase());
+    const legend: Record<string, string> = {}; free.forEach((k: string) => legend[k] = "free"); busy.forEach((k: string) => legend[k] = "busy");
+    return { st: (r, c) => { const col = fillOf(at(r, c)); return col && free.includes(col) ? "free" : "busy"; }, legend };
+  }
   const votes: Record<string, { free: number; busy: number }> = {};
   const H = Math.min(rg.e.r - rg.s.r + 1, 1500), W = Math.min(rg.e.c - rg.s.c + 1, 60);
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
@@ -198,8 +207,8 @@ const DOT_BUSY = /продан|инвест|коммерц|комерц|брон
 type DotCalc = { base_pm2: number; months: number[]; rows: { pct: number; pm2: number }[]; gifts: string[] };
 // Состояние разбора — своё у каждого запроса (раньше было общим на модуль: при одновременном обновлении нескольких ЖК
 // запросы перебивали друг другу формат шахматки — 02.12.2026 так «пропали» свободные квартиры Грінвіча и Times).
-type Ctx = { chess: string; links: Record<string, string>; calc: DotCalc | null; budget: number };
-const newCtx = (src: any): Ctx => ({ chess: String(src?.meta?.chess || ""), links: {}, calc: null, budget: 1200 });
+type Ctx = { chess: string; links: Record<string, string>; calc: DotCalc | null; budget: number; sc?: any };
+const newCtx = (src: any): Ctx => ({ chess: String(src?.meta?.chess || ""), links: {}, calc: null, budget: 1200, sc: src?.meta?.status_colors || null });
 function linkAt(ws: any, r: number, c: number): string | null {
   if (!ws) return null; const rg = XLSX.utils.decode_range(ws["!ref"] || "A1"); const R = r + rg.s.r, C = c + rg.s.c;
   const cell = ws["!data"]?.[R]?.[C] ?? ws[XLSX.utils.encode_cell({ r: R, c: C })];
@@ -368,11 +377,14 @@ function parseWorkbook(buf: Uint8Array, ctx: Ctx, info?: any[]): Unit[] {
   const t0 = performance.now(); const useStyles = ctx.budget > 0;
   let wb: any; try { wb = readWb(buf, useStyles); } catch { wb = readWb(buf, false); }
   if (useStyles) ctx.budget -= performance.now() - t0;
+  // статус ЖК определяется только цветом (meta.status_colors), а заливку прочитать не удалось — не угадываем: квартир нет,
+  // обновление завершится ошибкой и прежнее наличие останется (иначе проданные квартиры с ценой стали бы «свободными»)
+  if (ctx.sc?.free?.length && (!useStyles || !((ws0: any) => (ws0?.["!data"] || (Array.isArray(ws0) ? ws0 : Object.values(ws0 || {}).map((c) => [c])))?.some?.((row: any) => row?.some?.((c: any) => c?.s)))(wb.Sheets[wb.SheetNames[0]]))) return [];
   const all: Unit[] = []; const seen = new Set<string>();
   for (const name of wb.SheetNames.slice(0, 15)) {
     const rows = sheetRows(wb, name);
     let tools: { st: St; legend: Record<string, string> } = { st: () => null, legend: {} };
-    try { tools = colorTools(wb.Sheets[name]); } catch { /* без цветов */ }
+    try { tools = colorTools(wb.Sheets[name], useStyles ? ctx.sc : null); } catch { /* без цветов */ }
     // если статусы написаны текстом в ячейках квартир — верим тексту, цвета на этом листе не используем
     let chess = parseChess(rows, tools.st); let byText = false;
     if ((chess.textMarked || 0) >= 3) { chess = parseChess(rows); byText = true; }
