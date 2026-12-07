@@ -3247,7 +3247,7 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
           location={[r.district && T(r.district), r.section && `${T("секц.")} ${r.section}`, r.floor != null && `${r.floor} ${T("эт.")}`, `№ ${r.unit_no}`].filter(Boolean).join(" · ")}
           price={nbUsd(r.price_full)} priceSub={r.months ? <small className="muted" style={{display:"block", fontSize:12, fontWeight:600}}>{T("в рассрочку")} {nbUsd(r.price_inst)}</small> : null}
           chips={[r.months && `${T("ПВ")} ${nbUsd(r.first_pay)}`, r.months && `${nbUsd(r.monthly)} × ${r.months} ${T("мес")}`, r.rooms != null && (r.rooms === 0 ? T("студия") : `${r.rooms} ${T("комн.")}`), `${r.area} м²`]}>
-          <Button variant={on ? "primary" : "soft"} className="full" style={{minHeight:46, fontWeight:800, borderRadius:14}} onClick={() => setPicked({...picked, [r.unit_id]:!on})}>{on ? `✓ ${T("В подборке")}` : `＋ ${T("Добавить в подборку")}`}</Button>
+          <Button variant={on ? "primary" : "soft"} className="full" style={{minHeight:46, fontWeight:800, borderRadius:14}} onClick={() => setPicked(p => ({...p, [r.unit_id]:!p[r.unit_id]}))}>{on ? `✓ ${T("В подборке")}` : `＋ ${T("Добавить в подборку")}`}</Button>
         </ListingCard>; })}</div>
       {terms?.renovation && !bare && busy !== "search" && <Button variant="soft" onClick={showBare}>🧱 {T("Предложить варианты без ремонта")}</Button>}
       {total > 0 && <McBtn tone="dark" style={{minHeight:52, fontSize:15, background:"#0D9488", borderColor:"#0D9488", color:"#fff"}} disabled={!pickedIds.length || busy === "send"} onClick={send}>
