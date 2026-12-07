@@ -1,3 +1,4 @@
+// v27 (07.12.2026): формат pk_codes (Удобний: 3-23-1 без колонки подписей).
 // Новобудови: еженедельное обновление наличия квартир и расчёт рассрочки по условиям каждого ЖК.
 //
 // Откуда берём квартиры (по ссылке nb_sources):
@@ -285,18 +286,22 @@ function parseHash(rows: string[][], st: St = () => null): Unit[] {
 
 // ---------- формат 3: шахматка без подписей (номер вида «2-1/6/1», ниже площадь, статус, цена, цена м²) ----------
 const CODE = /^\d+(?:-\d+)?\/\d+\/\d+$/;
-function parseCodes(rows: string[][], st: St = () => null): Unit[] {
+// v27 (07.12.2026): Удобний — шахматка без колонки подписей, коды «ПК-этаж-номер» (3-23-1), под кодом площадь, цена м², сумма
+const CODE_D = /^\d{1,2}-\d{1,2}-\d{1,2}$/;
+// включается только для ЖК с meta.chess = "pk_codes" (Удобний), остальные шахматки разбираются как раньше
+function parseCodes(rows: string[][], st: St = () => null, dash = false): Unit[] {
+  const isCode = (t: string) => CODE.test(t) || (dash && CODE_D.test(t));
   const out: Unit[] = []; const seen = new Set<string>();
   const cell = (r: number, c: number) => String(rows[r]?.[c] ?? "").trim();
   for (let r = 0; r < rows.length; r++) {
     const row = rows[r] || [];
-    if (row.filter((x) => CODE.test(String(x).trim())).length < 2) continue;
+    if (row.filter((x) => isCode(String(x).trim())).length < 2) continue;
     for (let c = 0; c < row.length; c++) {
-      const no = cell(r, c); if (!CODE.test(no)) continue;
-      const [sec, fl] = no.split("/");
+      const no = cell(r, c); if (!isCode(no)) continue;
+      const [sec, fl] = no.includes("/") ? no.split("/") : no.split("-");
       let area: number | null = null, total: number | null = null, pm2: number | null = null, status = "";
       for (let k = r + 1; k <= r + 5 && k < rows.length; k++) {
-        const t = cell(k, c); if (CODE.test(t)) break; if (!t) continue;
+        const t = cell(k, c); if (isCode(t)) break; if (!t) continue;
         const n = num(t);
         if (n == null || /[a-zа-яіїє]{3}/i.test(t)) { if (!status) status = t; continue; }
         if (area == null && n > 10 && n < 600 && /[.,]\d/.test(t)) area = n;
@@ -371,7 +376,7 @@ function parseWorkbook(buf: Uint8Array, ctx: Ctx, info?: any[]): Unit[] {
     // если статусы написаны текстом в ячейках квартир — верим тексту, цвета на этом листе не используем
     let chess = parseChess(rows, tools.st); let byText = false;
     if ((chess.textMarked || 0) >= 3) { chess = parseChess(rows); byText = true; }
-    const best = (ctx.chess === "dot_pairs" ? [parseDots(rows, wb.Sheets[name], ctx)] : ctx.chess === "hash_codes" ? [parseHash(rows, tools.st)] : ctx.chess === "floor_rows" ? [parseFloorRows(rows, tools.st)] : [chess, parseCodes(rows, tools.st), parseTable(rows, tools.st)]).sort((x, y) => y.length - x.length)[0];
+    const best = (ctx.chess === "dot_pairs" ? [parseDots(rows, wb.Sheets[name], ctx)] : ctx.chess === "hash_codes" ? [parseHash(rows, tools.st)] : ctx.chess === "floor_rows" ? [parseFloorRows(rows, tools.st)] : ctx.chess === "pk_codes" ? [chess, parseCodes(rows, tools.st, true)] : [chess, parseCodes(rows, tools.st), parseTable(rows, tools.st)]).sort((x, y) => y.length - x.length)[0];
     info?.push({ sheet: name, styles: useStyles, byText, legend: tools.legend, units: best.length, free: best.filter((u) => u.free).length });
     for (const u of best) { if (!seen.has(u.key)) { seen.add(u.key); all.push(u); } }
   }
