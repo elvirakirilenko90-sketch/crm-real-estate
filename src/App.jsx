@@ -425,7 +425,8 @@ Object.assign(uiCalendar.uk, {"мес":"міс", "ПВ":"ПВ", "ПВ мин.":"
   "Подходящих квартир в наличии нет. Попробуйте изменить взнос, платёж или район.":"Відповідних квартир у наявності немає. Спробуйте змінити внесок, платіж або район.",
   "секц.":"секц.", "в рассрочку":"у розстрочку", "Готовим презентацию…":"Готуємо презентацію…", "Выбранные квартиры уже проданы — обновите подбор":"Обрані квартири вже продані — оновіть підбір",
   "Клиент увидит район, фото, планировку и расчёт рассрочки — без названия ЖК. В историю клиента запишется, какие квартиры каких ЖК предложены.":"Клієнт побачить район, фото, планування і розрахунок розстрочки — без назви ЖК. В історію клієнта запишеться, які квартири яких ЖК запропоновано.",
-  "Новостройки в подборке":"Новобудови в підбірці", "бюджет":"бюджет", "рассрочка":"розстрочка", "Хаджибейский":"Хаджибейський", "Пересыпский":"Пересипський", "Приморский":"Приморський", "Киевский":"Київський", "в других секциях — меньше":"в інших секціях — менше", "только 100% оплата":"лише 100% оплата"});
+  "Новостройки в подборке":"Новобудови в підбірці", "с ремонтом":"з ремонтом", "Предложить варианты без ремонта":"Запропонувати варіанти без ремонту",
+  "Клиент хочет с ремонтом — показаны только ЖК с ремонтом (Одеські Традиції).":"Клієнт хоче з ремонтом — показано лише ЖК з ремонтом (Одеські Традиції).", "бюджет":"бюджет", "рассрочка":"розстрочка", "Хаджибейский":"Хаджибейський", "Пересыпский":"Пересипський", "Приморский":"Приморський", "Киевский":"Київський", "в других секциях — меньше":"в інших секціях — менше", "только 100% оплата":"лише 100% оплата"});
 Object.assign(uiCalendar.en || (uiCalendar.en = {}), {"мес":"mo", "ПВ":"DP", "ПВ мин.":"min DP", "Все квартиры":"All flats", "макс. срок":"max term", "кв.":"flats", "Только 100% оплата":"Full payment only", "Рассрочка до":"Installment up to",
   "Срок":"Term", "есть только в секциях":"only in sections", "только 100% оплата":"full payment only"});
 function i18nDict(lang){
@@ -3169,8 +3170,9 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
   const T = x => tr(lang, x);
   const [terms,setTerms] = useState(null); const [form,setForm] = useState(null); const [rows,setRows] = useState(null);
   const [busy,setBusy] = useState(""); const [open,setOpen] = useState(false); const [picked,setPicked] = useState({});
+  const lastOver = useRef({}); const [bare,setBare] = useState(false); // bare — менеджер попросил варианты без ремонта
   const run = useCallback(async (over = {}) => {
-    if(!leadId) return; setBusy("search");
+    if(!leadId) return; setBusy("search"); lastOver.current = over;
     const [{data:t}, {data:r, error}] = await Promise.all([supabase.rpc("nb_lead_terms", {p_lead:leadId}), supabase.rpc("nb_match_lead", {p_lead:leadId, p_over:over, p_limit:40})]);
     const tt = t || {}; setTerms(tt);
     setForm(f => f || {first:tt.first ?? "", monthly:tt.monthly ?? "", budget:tt.budget ?? "", rooms:tt.rooms ?? "", district:tt.district ? NB_AM_DISTRICTS.find(d => nbDistrictKey(d) === nbDistrictKey(tt.district)) || tt.district : ""});
@@ -3180,7 +3182,9 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
   // условия, поправленные менеджером: пустое поле = условие не учитывать
   const search = () => { const n = v => v === "" || v == null ? null : Number(v);
     const o = {first:n(form.first), monthly:n(form.monthly), budget:n(form.budget), rooms:n(form.rooms), district:form.district || null};
-    o.installment = !!(o.first || o.monthly) || !!terms?.installment; setPicked({}); run(o); };
+    o.installment = !!(o.first || o.monthly) || !!terms?.installment; if(bare) o.with_bare = true; setPicked({}); run(o); };
+  // клиент хочет с ремонтом — сначала только ЖК с ремонтом; остальные — по кнопке менеджера
+  const showBare = () => { setBare(true); run({...lastOver.current, with_bare:true}); };
   const groups = useMemo(() => { const g = new Map(); (rows || []).forEach(r => { if(!g.has(r.source_id)) g.set(r.source_id, {name:r.complex, district:r.district, rows:[]}); g.get(r.source_id).rows.push(r); }); return [...g.entries()]; }, [rows]);
   const pickedIds = Object.keys(picked).filter(k => picked[k]).map(Number);
   // презентация: те же карточки, что в разделе «Новострой» (фото ЖК, планировка, расчёт рассрочки), без названия ЖК
@@ -3209,6 +3213,7 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
       <b>🏗 {T("Новостройки под клиента")}: {busy === "search" ? "…" : total ? `${total} ${T("вариантов в")} ${zhk} ${T("ЖК")}` : T("нет вариантов")}</b><i>{open ? "▴" : "▾"}</i>
     </button>
     <small className="muted">{tsum ? `${T("Условия клиента")}: ${tsum}` : T("В карточке нет условий оплаты — укажите первый взнос, платёж в месяц или бюджет")}</small>
+    {terms?.renovation && !bare && <small style={{color:"#B45309"}}>🛠 {T("Клиент хочет с ремонтом — показаны только ЖК с ремонтом (Одеські Традиції).")}</small>}
     {open && form && <>
       <div className="grid2" style={{gap:8}}>
         <label><small>{T("Первый взнос, $")}</small><input className="input" inputMode="numeric" value={form.first} onChange={e => setForm({...form, first:e.target.value.replace(/\D/g,"")})}/></label>
@@ -3220,7 +3225,7 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
       <Button variant="soft" onClick={search} disabled={busy === "search"}>🔎 {T("Подобрать по этим условиям")}</Button>
       {total === 0 && busy !== "search" && <p className="muted">{T("Подходящих квартир в наличии нет. Попробуйте изменить взнос, платёж или район.")}</p>}
       {groups.map(([sid, g]) => <div key={sid} style={{display:"grid", gap:6}}>
-        <b style={{marginTop:6}}>{g.name}{g.district ? ` · ${T(g.district)}` : ""} <span className="muted">· {g.rows.length}</span></b>
+        <b style={{marginTop:6}}>{g.name}{g.district ? ` · ${T(g.district)}` : ""} <span className="muted">· {g.rows.length}</span>{g.rows[0]?.renovated ? <span style={{color:"#0D9488"}}> · 🛠 {T("с ремонтом")}</span> : null}</b>
         {g.rows.map(r => <label key={r.unit_id} className={cn("matchItem", picked[r.unit_id] && "on")} style={{display:"flex", gap:10, alignItems:"flex-start", cursor:"pointer"}}>
           <input type="checkbox" style={{width:20, height:20, marginTop:2, flex:"0 0 auto"}} checked={!!picked[r.unit_id]} onChange={e => setPicked({...picked, [r.unit_id]:e.target.checked})}/>
           <span style={{display:"grid", gap:2, minWidth:0}}>
@@ -3229,6 +3234,7 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
           </span>
         </label>)}
       </div>)}
+      {terms?.renovation && !bare && busy !== "search" && <Button variant="soft" onClick={showBare}>🧱 {T("Предложить варианты без ремонта")}</Button>}
       {total > 0 && <McBtn tone="dark" style={{minHeight:52, fontSize:15, background:"#0D9488", borderColor:"#0D9488", color:"#fff"}} disabled={!pickedIds.length || busy === "send"} onClick={send}>
         📨 {busy === "send" ? T("Готовим презентацию…") : `${T("Презентация клиенту")} · ${pickedIds.length}`}</McBtn>}
       {total > 0 && <small className="muted">{T("Клиент увидит район, фото, планировку и расчёт рассрочки — без названия ЖК. В историю клиента запишется, какие квартиры каких ЖК предложены.")}</small>}
@@ -9871,7 +9877,7 @@ function nbUnitToItem(u, source, vs, lang, {full=false, pos=null}={}){
     rooms:u.rooms, area:u.area, floor:u.floor, description:desc, photo_urls:photos, main_photo_url:photos[0] || null,
     // есть планировка квартиры с сайта — план этажа целиком не нужен (он показывается с выделенной квартирой)
     layout:flat_plan || hideP ? null : (nbUnitPlanFor(u, source.meta, pos) || nbCardPlanFor(u, source.meta) || nbLayoutFor(u, source.meta?.media)), flat_plan, payment:nbPaymentFor(u, plan, vs, full),
-    advantages:adv, condition:L("Новостройка","Новобудова"), property_type:office ? L("Офис в бизнес-центре","Офіс у бізнес-центрі") : u.property_type === "commercial" ? L("Коммерческое помещение","Комерційне приміщення") : L("Квартира в новостройке","Квартира в новобудові"), contact_name:"", contact_phone:""};
+    advantages:adv, condition:source.meta?.renovation ? L("Новостройка с ремонтом","Новобудова з ремонтом") : L("Новостройка","Новобудова"), property_type:office ? L("Офис в бизнес-центре","Офіс у бізнес-центрі") : u.property_type === "commercial" ? L("Коммерческое помещение","Комерційне приміщення") : L("Квартира в новостройке","Квартира в новобудові"), contact_name:"", contact_phone:""};
 }
 // Выбор клиента для презентации (только клиенты, которых менеджер видит по правам)
 function NbPickClient({lang, onPick, onClose, extra=null}){
