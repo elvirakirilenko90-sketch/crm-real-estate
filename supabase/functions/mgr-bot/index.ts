@@ -1,4 +1,5 @@
-// mgr-bot v2 (07.12.2026; v2: сам подключает webhook после появления токена) — Telegram-бот менеджеров: уведомления со звуком о новых лидах, автоподборе и событиях календаря.
+// mgr-bot v3 (07.12.2026; v3: кнопка открывает CRM внутри Telegram (Mini App) сразу в нужной карточке и входит без пароля;
+//   v2: сам подключает webhook после появления токена) — Telegram-бот менеджеров: уведомления со звуком о новых лидах, автоподборе и событиях календаря.
 // Секрет: MGR_BOT_TOKEN (Supabase → Edge Functions → Secrets; токен вводит владелец, в коде/чате его нет).
 // Вызовы:
 //   POST от Telegram (webhook, заголовок X-Telegram-Bot-Api-Secret-Token = crm_private_settings.mgr_bot_webhook_secret):
@@ -15,7 +16,36 @@ const setting = async (k: string) => (await db.from("crm_private_settings").sele
 const tg = (m: string, body: unknown) => fetch(`https://api.telegram.org/bot${TOKEN}/${m}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
   .then((r) => r.json()).catch((e) => ({ ok: false, description: String(e) }));
 const digits = (s: unknown) => String(s ?? "").replace(/\D/g, "");
-const openBtn = { inline_keyboard: [[{ text: "Відкрити CRM", url: CRM }]] };
+const openBtn = { inline_keyboard: [[{ text: "Відкрити CRM", web_app: { url: CRM } }]] };
+// кнопка под уведомлением: CRM открывается внутри Telegram сразу в нужном месте (?go=lead:123 / event:45)
+const goOf = (r: any) => { const ev = String(r.dedupe || "").match(/^(?:event|reminder):(\d+)/);
+  return ev ? `event:${ev[1]}` : r.lead_id ? `lead:${r.lead_id}` : ""; };
+const btnFor = (r: any) => { const go = goOf(r);
+  return { inline_keyboard: [[{ text: go.startsWith("event") ? "Відкрити подію в CRM" : go ? "Відкрити клієнта в CRM" : "Відкрити CRM", web_app: { url: go ? `${CRM}?go=${go}` : CRM } }]] }; };
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "content-type", "Access-Control-Allow-Methods": "POST,OPTIONS" };
+
+// Вход в CRM из Telegram Mini App: проверяем подпись initData ключом бота (алгоритм Telegram), находим менеджера по привязке
+// и выдаём одноразовую ссылку входа (magic link, token_hash) — CRM обменивает её на сессию. Пароль не нужен и не передаётся.
+async function hmac(key: ArrayBuffer | Uint8Array, data: string) {
+  const k = await crypto.subtle.importKey("raw", key, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(data)));
+}
+async function webappLogin(init: string) {
+  const p = new URLSearchParams(init); const hash = p.get("hash") || ""; p.delete("hash");
+  const dcs = [...p.entries()].map(([k, v]) => `${k}=${v}`).sort().join("\n");
+  const secret = await hmac(new TextEncoder().encode("WebAppData"), TOKEN);
+  const calc = [...await hmac(secret, dcs)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  if (!hash || calc !== hash) return { ok: false, error: "bad signature" };
+  if (Date.now() / 1000 - Number(p.get("auth_date") || 0) > 86400) return { ok: false, error: "expired" };
+  const tgId = Number(JSON.parse(p.get("user") || "{}")?.id || 0); if (!tgId) return { ok: false, error: "no user" };
+  const { data: link } = await db.from("mgr_tg_links").select("user_id").eq("chat_id", tgId).eq("active", true).maybeSingle();
+  if (!link) return { ok: false, error: "not linked" };
+  const { data: u } = await db.from("users").select("email, status, access").eq("id", link.user_id).maybeSingle();
+  if (!u?.email || u.access === false || u.status === "blocked") return { ok: false, error: "no access" };
+  const { data, error } = await db.auth.admin.generateLink({ type: "magiclink", email: u.email });
+  if (error || !data?.properties?.hashed_token) return { ok: false, error: error?.message || "no link" };
+  return { ok: true, token_hash: data.properties.hashed_token, email: u.email };
+}
 
 // напоминания старше 15 мин и прочее старше 6 ч не досылаем (например, пока бот не был подключён)
 const MAX_AGE: Record<string, number> = { reminder: 15 * 60000 };
@@ -66,7 +96,7 @@ async function sendQueue() {
     const chat = chatOf.get(String(r.user_email).toLowerCase());
     if (!chat) { await done("no_chat"); continue; } // менеджер ещё не подключил бота
     // disable_notification:false — сообщение приходит со звуком (звук — по настройкам Telegram у менеджера)
-    const res: any = await tg("sendMessage", { chat_id: chat, text: r.body, parse_mode: "HTML", disable_notification: false, disable_web_page_preview: true, reply_markup: openBtn });
+    const res: any = await tg("sendMessage", { chat_id: chat, text: r.body, parse_mode: "HTML", disable_notification: false, disable_web_page_preview: true, reply_markup: btnFor(r) });
     if (res?.ok) { await done("sent"); sent++; }
     else if (res?.error_code === 429) break; // лимит Telegram — остальное в следующую минуту
     else if (res?.error_code === 403) { await db.from("mgr_tg_links").update({ active: false }).eq("chat_id", chat); await done("blocked", res.description); } // менеджер заблокировал бота
@@ -77,6 +107,7 @@ async function sendQueue() {
 }
 
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
     const hook = req.headers.get("x-telegram-bot-api-secret-token");
     if (hook) {
@@ -84,6 +115,12 @@ Deno.serve(async (req) => {
       if (!s || hook !== s || !TOKEN) return json({ ok: false }, 403);
       await onUpdate(await req.json().catch(() => ({})));
       return json({ ok: true });
+    }
+    const body0: any = req.headers.get("x-cron-secret") ? null : await req.clone().json().catch(() => null);
+    if (body0?.action === "webapp_login") {
+      if (!TOKEN) return new Response(JSON.stringify({ ok: false }), { status: 503, headers: { ...CORS, "Content-Type": "application/json" } });
+      const r = await webappLogin(String(body0.init || ""));
+      return new Response(JSON.stringify(r), { status: r.ok ? 200 : 403, headers: { ...CORS, "Content-Type": "application/json" } });
     }
     const cron = await setting("feed_sync_secret");
     if (!cron || req.headers.get("x-cron-secret") !== cron) return json({ error: "forbidden" }, 403);

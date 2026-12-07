@@ -3840,7 +3840,7 @@ function calRouteLink(locs){
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(last)}&waypoints=${encodeURIComponent(mid.join("|"))}&travelmode=driving`;
 }
 
-function Calendar({events,setEvents,leads,setLeads,onOpenLead,currentProfile,role,lang,properties=[],users=[]}) {
+function Calendar({events,setEvents,leads,setLeads,onOpenLead,currentProfile,role,lang,properties=[],users=[],focusId=""}) {
   const isAdmin = role === "Администратор тех отдел" || role === "Администратор директор";
   const narrow = typeof window !== "undefined" && window.innerWidth < 700;
   const [view,setView] = useState(() => { try { return localStorage.getItem("cal_view") || (narrow ? "agenda" : "week"); } catch { return narrow ? "agenda" : "week"; } });
@@ -3929,6 +3929,13 @@ function Calendar({events,setEvents,leads,setLeads,onOpenLead,currentProfile,rol
     if(e.virtual){ const l = leadById.get(String(e.leadId)); if(l && onOpenLead) onOpenLead(l); return; }
     setLeadQuery(""); setShowNotify(false); setOpen({...e});
   };
+  // открыто из уведомления бота (?go=event:ID): показать день события и открыть его
+  const focused = useRef("");
+  useEffect(() => {
+    if (!focusId || focused.current === focusId) return;
+    const e = (events || []).find(x => String(x.dbId ?? x.id) === String(focusId)); if (!e) return;
+    focused.current = focusId; try { setCursor(new Date(`${e.date}T${e.time || "00:00"}`)); } catch {} openEvent(e);
+  }, [focusId, events]); // eslint-disable-line
 
   const canEditOpenEvent = open && (!open.id || isAdmin || String(open.manager_email || "").toLowerCase() === myEmail);
   const selectedLead = open ? leadById.get(String(open.leadId)) : null;
@@ -11939,6 +11946,23 @@ function MarketTools({lang,currentProfile,properties=[],initialTab="market",hide
   </div>
 }
 
+// Открытие CRM из бота уведомлений менеджеров (Telegram Mini App): ?go=lead:123 / event:45 — куда перейти;
+// #tgWebAppData=… — подпись Telegram, по ней сервер (mgr-bot) входит за менеджера без пароля.
+const TG_GO = (() => { try { return new URLSearchParams(window.location.search).get("go") || ""; } catch { return ""; } })();
+const TG_INIT = (() => { try { return new URLSearchParams(window.location.hash.slice(1)).get("tgWebAppData") || ""; } catch { return ""; } })();
+if (TG_INIT && typeof document !== "undefined") { // во весь экран внутри Telegram
+  const sc = document.createElement("script"); sc.src = "https://telegram.org/js/telegram-web-app.js";
+  sc.onload = () => { try { window.Telegram?.WebApp?.ready(); window.Telegram?.WebApp?.expand(); } catch {} }; document.head.appendChild(sc);
+}
+async function tgWebAppLogin(){
+  try {
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/mgr-bot`, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({action:"webapp_login", init:TG_INIT})}).then(x => x.json());
+    if (!r?.token_hash) return false;
+    const { error } = await supabase.auth.verifyOtp({type:"magiclink", token_hash:r.token_hash});
+    return !error;
+  } catch { return false; }
+}
+
 export default function App(){
   const [page,setPage] = useStorage("page","home");
   const [role,setRole] = useStorage("role","Администратор директор");
@@ -11963,6 +11987,14 @@ export default function App(){
   const [lead,setLead] = useState(null);
   const [property,setProperty] = useState(null);
   const om = useObjectMatches(currentProfile); const [omList,setOmList] = useState(false);
+  // переход из уведомления бота: карточка клиента или событие календаря (один раз после загрузки)
+  const [calFocus,setCalFocus] = useState(""); const goDone = useRef(false);
+  useEffect(() => {
+    if (goDone.current || !TG_GO || !currentProfile) return;
+    const [k, id] = TG_GO.split(":");
+    if (k === "event" && id) { goDone.current = true; setPage("calendar"); setCalFocus(String(id)); return; }
+    if (k === "lead" && id) { const l = leads.find(x => String(x.id) === String(id)); if (l) { goDone.current = true; setLead(l); } }
+  }, [currentProfile, leads]); // eslint-disable-line
 
   const profileName = currentProfile?.full_name || currentProfile?.name || "";
   const profileEmail = currentProfile?.email || session?.user?.email || "";
@@ -12010,7 +12042,9 @@ export default function App(){
 
     supabase.auth.getSession().then(async ({ data }) => {
       if (!mounted) return;
-      const sess = data?.session || null;
+      let sess = data?.session || null;
+      // открыто из бота уведомлений без входа — входим по подписи Telegram (сессию подхватит onAuthStateChange)
+      if (!sess && TG_INIT && await tgWebAppLogin()) { sess = (await supabase.auth.getSession()).data?.session || null; }
       setSession(sess);
       if (sess?.user?.email) await loadUserProfile(sess.user.email);
       setAuthLoading(false);
@@ -12379,7 +12413,7 @@ export default function App(){
         {page==="home"&&<Home leads={visibleLeads} events={visibleEvents} deals={deals} currentProfile={currentProfile} role={role} lang={lang} setPage={setPage} onOpenLead={setLead} agency={currentAgency} agencyName={agencyName} onAgencyLogo={url=>setAgencies(prev=>prev.map(a=>String(a.id)===String(currentProfile?.agency_id)?{...a,logo_url:url}:a))} theme={theme} setTheme={setTheme} om={om} onOpenMatches={()=>setOmList(true)}/>}
         {page==="feed"&&<Feed posts={posts} setPosts={setPosts} role={role} currentProfile={currentProfile} lang={lang} users={users}/>} 
         {page==="clients"&&<LeadsHub leads={ownLeadsForDirector} setLeads={setLeads} onOpen={setLead} currentProfile={currentProfile} role={role} users={users} lang={lang} om={om}/>} 
-        {page==="calendar"&&<Calendar events={visibleEvents} setEvents={setEvents} leads={visibleLeads} setLeads={setLeads} onOpenLead={setLead} currentProfile={currentProfile} role={role} lang={lang} properties={properties} users={users}/>} 
+        {page==="calendar"&&<Calendar focusId={calFocus} events={visibleEvents} setEvents={setEvents} leads={visibleLeads} setLeads={setLeads} onOpenLead={setLead} currentProfile={currentProfile} role={role} lang={lang} properties={properties} users={users}/>} 
         {page==="properties"&&<Properties properties={properties} setProperties={setProperties} onOpen={setProperty} users={users} currentProfile={currentProfile} lang={lang} agencyName={agencyName} theme={theme} leads={visibleLeads} recordActivity={recordManagerActivity}/>}   
         {page==="deals"&&<Deals leads={visibleLeads} properties={properties} currentProfile={currentProfile} role={role} lang={lang} dealsState={[deals,setDeals,dealsLoaded]}/>} 
         {page==="analytics"&&<StatisticsReporting onOpenLead={openLeadById} leads={visibleLeads} properties={properties} events={visibleEvents} role={role} users={users} activities={activities} currentProfile={currentProfile} dealRecords={deals}/>} 
