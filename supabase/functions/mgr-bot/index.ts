@@ -6,6 +6,7 @@
 //        /start → кнопка «Поделиться номером» → менеджер найден в users по телефону → mgr_tg_links; /stop — отключить.
 //   POST {action:"setup"} + x-cron-secret — подключить webhook и команды бота.
 //   POST {action:"send"}  + x-cron-secret — каждую минуту (pg_cron): напоминания календаря → очередь, отправка очереди mgr_tg_outbox.
+//   POST {action:"webapp_login", init} (из CRM, открытой в Telegram) — проверка подписи Telegram → одноразовый вход менеджера.
 // Очередь наполняют триггеры БД (mgr_tg_on_lead / _on_matching / _on_object_match / _on_calendar).
 import { createClient } from "jsr:@supabase/supabase-js@2";
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -136,6 +137,8 @@ Deno.serve(async (req) => {
       if (wh?.ok) await db.from("crm_private_settings").upsert({ key: "mgr_bot_webhook_secret", value: s }, { onConflict: "key" });
       await tg("setMyCommands", { commands: [{ command: "start", description: "Підключити / увімкнути сповіщення" }, { command: "stop", description: "Вимкнути сповіщення" }] });
       await tg("setMyDescription", { description: "Сповіщення CRM агентства Прайд: нові ліди, автопідбір, нагадування календаря. Натисніть «Почати» і поділіться номером." });
+      // кнопка «CRM» рядом с полем ввода — открыть CRM в Telegram без пароля
+      await tg("setChatMenuButton", { menu_button: { type: "web_app", text: "CRM", web_app: { url: CRM } } });
       return json({ ok: !!wh?.ok, bot: me.result.username, webhook: wh });
     }
     if (body.action === "send") return json({ ok: true, ...(await sendQueue()) });
