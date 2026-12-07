@@ -1,4 +1,4 @@
-// tiktok-screens-bot v5 (08.12.2026; v5: номер ищется и в первом сообщении / на обрезанном скриншоте, больше форматов номера, OCR-путаница букв и цифр, журнал промахов tg_bot_misses; v4 28.11.2026: v4: со скриншота — только имя, логин и сообщения клиента, служебное выбрасывается (extract.ts); дата по умолчанию — сегодня; v3: дата лида задним числом — в подписи «12.10» / «12.10.2025», в тексте «дата 12.10.2025») — Telegram-бот: менеджер присылает скриншот переписки / комментария TikTok
+// tiktok-screens-bot v5.1 (08.12.2026; v5.1: исправлено «0 0988527104» → +988527104 — сначала украинский номер, лишние обрывки по краям отбрасываются; v5: номер ищется и в первом сообщении / на обрезанном скриншоте, больше форматов номера, OCR-путаница букв и цифр, журнал промахов tg_bot_misses; v4 28.11.2026: v4: со скриншота — только имя, логин и сообщения клиента, служебное выбрасывается (extract.ts); дата по умолчанию — сегодня; v3: дата лида задним числом — в подписи «12.10» / «12.10.2025», в тексте «дата 12.10.2025») — Telegram-бот: менеджер присылает скриншот переписки / комментария TikTok
 // (или текст) → бесплатное распознавание (Vercel /api/ocr, Tesseract) → если есть телефон или Telegram-@ник →
 // лид в lead-inbox (platform "tiktok") → «Нераспределённые лиды». Без платного ИИ.
 // Секреты: TIKTOK_BOT_TOKEN — Supabase → Edge Functions → Secrets (ставит владелец, в код и БД не попадает).
@@ -22,21 +22,38 @@ const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt
 // 00… и +… — иностранные. Ищем сначала в каждой строке отдельно (чтобы цифры соседней строки не склеились с номером),
 // потом во всём тексте (номер, перенесённый на 2 строки).
 const UA_OP = /^(39|50|63|66|67|68|73|89|91|92|93|94|95|96|97|98|99)/;
+// v5.1: сначала — украинский номер (в т.ч. если к нему прилип лишний обрывок слева/справа: «0 0988527104» → 0988527104),
+// и только потом — иностранный (+… / 00…). Раньше «0 0988527104» читалось как 00… → «+988527104» (ошибка).
+function normUa(d: string, plus: boolean): string | null {
+  if (d.length === 10 && d.startsWith("0") && UA_OP.test(d.slice(1))) return "+38" + d;
+  if (d.length === 12 && d.startsWith("380") && UA_OP.test(d.slice(3))) return "+" + d;
+  if (d.length === 11 && d.startsWith("80") && UA_OP.test(d.slice(2))) return "+3" + d;
+  if (d.length === 9 && !plus && UA_OP.test(d)) return "+380" + d;
+  return null;
+}
 function normPhone(raw: string): string | null {
-  const t = raw.trim(); let d = t.replace(/\D/g, ""); const plus = t.startsWith("+");
-  if (!plus && d.startsWith("00") && d.length >= 11 && d.length <= 15) return "+" + d.slice(2);
+  const t = raw.trim(), plus = t.startsWith("+"), d = t.replace(/\D/g, "");
+  const ua = normUa(d, plus); if (ua) return ua;
+  // лишние группы цифр по краям (обрывки соседних слов/значков): пробуем без первой и/или последней группы
+  const g = t.split(/[ \t]+/).filter(Boolean);
+  for (let i = 0; i <= Math.min(2, g.length - 1); i++) for (let j = g.length; j >= Math.max(i + 1, g.length - 2); j--) {
+    if (i === 0 && j === g.length) continue;
+    const s = g.slice(i, j).join(" "), dd = s.replace(/\D/g, ""); if (dd.length < 9) continue;
+    const r = normUa(dd, s.startsWith("+")); if (r) return r;
+  }
+  // украинские номера без кода оператора из списка (городские и т.п.)
   if (d.length === 10 && d.startsWith("0")) return "+38" + d;
   if (d.length === 12 && d.startsWith("380")) return "+" + d;
-  if (d.length === 11 && d.startsWith("80")) return "+3" + d;
-  if (d.length === 9 && !plus && UA_OP.test(d)) return "+380" + d;
+  // иностранные: только с «+» или «00», 11–13 цифр после кода
   if (plus && d.length >= 11 && d.length <= 13) return "+" + d;
+  if (!plus && /^00[1-9]/.test(d) && d.length >= 13 && d.length <= 15) return "+" + d.slice(2);
   return null;
 }
 function phones(t: string) {
   const re = /(?<!\d)\+?\d[\d \t\-().]{7,24}\d/g, re2 = /(?<!\d)\+?\d[\d\s\-().]{7,24}\d/g;
   const out: string[] = [];
   for (const line of t.split("\n")) for (const m of line.match(re) || []) { const p = normPhone(m); if (p) out.push(p); }
-  if (!out.length) for (const m of t.match(re2) || []) { const p = normPhone(m); if (p) out.push(p); }
+  if (!out.length) for (const m of t.match(re2) || []) { const p = normPhone(m.replace(/\s*\n\s*/g, " ")); if (p) out.push(p); }
   return [...new Set(out)];
 }
 function tgNick(t: string) {
@@ -51,7 +68,9 @@ const LOOK: Record<string, string> = { O: "0", o: "0", "О": "0", "о": "0", l: 
 const NUMISH = /(?<![\p{L}\d])\+?\(?[\dOoОоlI|ЗзбБBВSZg][\dOoОоlI|ЗзбБBВSZg \-().]{6,24}[\dOoОоlI|ЗзбБBВSZg](?![\p{L}\d])/gu;
 const fixOcr = (t: string) => t.replace(NUMISH, (s) => {
   const core = s.replace(/[^\p{L}\d|]/gu, ""), dig = (core.match(/\d/g) || []).length;
-  return dig >= 4 && dig / core.length >= 0.5 ? [...s].map((c) => LOOK[c] ?? c).join("") : s;
+  if (dig < 4 || dig / core.length < 0.5) return s;
+  // v5.1: буквы меняем только в «словах», где есть настоящая цифра; одиночная «о»/«О» (обрывок аватарки, предлог) остаётся буквой
+  return s.split(/(\s+)/).map((w) => /\d/.test(w) ? [...w].map((c) => LOOK[c] ?? c).join("") : w).join("");
 });
 // служебные строки скриншота (время, батарея, «Повідомлення», «Надіслати»…) — убираем из текста заявки
 const JUNK = /^(\d{1,2}[:.]\d{2}.*|lte|4g|5g|wi-?fi|\d{1,3}%|повідомлення|сообщение|message|надіслати|отправить|send|активн.*|online|в мережі|в сети)$/i;
