@@ -4,6 +4,7 @@
 // v2: предобработка (sharp) — увеличение ×2, ч/б, контраст — и два прохода: обычный и «только светлый текст».
 // Tesseract плохо читает светлый текст на тёмном/цветном фоне (тёмная тема TikTok, цветные «пузыри»),
 // второй проход это закрывает.
+// v4 (08.12.2026): отдаём w, h (по ним бот отличает полноэкранный скриншот от обрезанного).
 // v3: кроме текста отдаём строки с координатами (lines: t, x0, x1, y0, y1 — доли ширины/высоты, c — уверенность).
 // По ним бот отличает сообщения клиента (пузыри слева) от наших ответов (справа) и служебных строк (по центру).
 import { createWorker } from "tesseract.js";
@@ -64,7 +65,7 @@ export default async function handler(req, res) {
     const r3 = (v) => Math.round(v * 1000) / 1000;
     const lines = merged.sort((a, b) => a.b.y0 - b.b.y0)
       .map((l) => ({ t: l.t, c: Math.round(l.c), x0: r3(l.b.x0 / W), x1: r3(l.b.x1 / W), y0: r3(l.b.y0 / H), y1: r3(l.b.y1 / H) }));
-    return res.status(200).json({ ok: true, text, lines, ms: Date.now() - t0, passes: runs.length });
+    return res.status(200).json({ ok: true, text, lines, w: W, h: H, ms: Date.now() - t0, passes: runs.length });
   } catch (e) {
     workerP = null; // при сбое пересоздать воркер в следующий раз
     return res.status(500).json({ ok: false, error: String(e && e.message || e) });

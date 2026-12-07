@@ -2,6 +2,10 @@
 // имя клиента, его логин, его сообщения (там телефон / Telegram-ник). Всё остальное — служебное и выбрасывается:
 // статус-бар, «CapCut», карточка профиля (читачі / дописи / «Стежить за вами» / «Переглянути профіль»),
 // даты и «Переглянуто», наши ответы (пузыри справа), строка ввода и всё под ней, кнопки, значки.
+// v5 (08.12.2026): шапка чата — только верхние ~10% высокого (полноэкранного) скриншота; раньше в «шапку» попадали первые
+//   3 строки выше 20% высоты, и если номер был в первом сообщении или скриншот обрезан — номер выбрасывался вместе с шапкой.
+//   Обрезанный скриншот (не вытянутый по высоте) — без шапки: имя не угадываем, все строки — сообщения.
+//   Для поиска номера дополнительно отдаём allText — все строки, кроме наших ответов (справа) и статус-бара.
 export type Line = { t: string; c?: number; x0?: number; x1?: number; y0?: number; y1?: number };
 
 // служебные строки целиком (кнопки, статусы) — короткие строки, совпадающие полностью
@@ -11,7 +15,7 @@ const SYS_ANY = /(читач|подписчик|followers|дописів|пуб�
 // дата/время в чате: «Сьогодні 23:17», «26 квіт. 2025 18:36», «Вчора», «12:05»
 const DATE_LINE = /^((сьогодні|сегодня|вчора|вчера|today|yesterday)\b.*|\d{1,2}[:.]\d{2}(\s.*)?|\d{1,2} ?(січ|лют|бер|квіт|трав|черв|лип|серп|вер|жовт|лист|груд|янв|фев|мар|апр|ма[йя]|июн|июл|авг|сен|окт|ноя|дек|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\S*\.? ?(\d{4})?( \d{1,2}[:.]\d{2})?|(пн|вт|ср|чт|пт|сб|нд|вс)\b.*\d{1,2}[:.]\d{2})$/i;
 const INPUT = /(напишіть повідомлення|напишите сообщение|send a message|message\.\.\.|^повідомлення\.\.\.|^сообщение\.\.\.)/i;
-const NOT_NAME = /^(capcut|tiktok|instagram|safari|привіт|привет|вітаю|здравствуйте|добрий|добрый|доброго|доброе|hello|hi|повідомлення|сообщения|переглянути|стежить)(?!\p{L})/iu;
+const NOT_NAME = /^(взаємно|взаимно|взаемно|mutual|capcut|tiktok|instagram|safari|привіт|привет|вітаю|здравствуйте|добрий|добрый|доброго|доброе|hello|hi|повідомлення|сообщения|переглянути|стежить)(?!\p{L})/iu;
 const LOGIN = /^@?([a-z0-9][a-z0-9._]{2,23})$/;
 
 // убрать значки и мусор OCR по краям и внутри строки
@@ -23,9 +27,10 @@ export function tidy(s: string) {
 const meaningful = (s: string) => { const n = (s.match(/[\p{L}\d]/gu) || []).length; return n >= 2 && n / s.replace(/\s/g, "").length >= 0.6; };
 const isSys = (s: string) => SYS_LINE.test(s) || SYS_ANY.test(s) || DATE_LINE.test(s);
 const nameOk = (s: string) => /^[\p{L}][\p{L}'’.\- ]{1,30}$/u.test(s) && s.split(" ").length <= 3 && s.split(" ").every((w) => w.replace(/[.'’-]/g, "").length >= 2) && !NOT_NAME.test(s);
-const loginOf = (s: string) => { const m = tidy(s).toLowerCase().match(LOGIN); return m && /[a-z]/.test(m[1]) && !/^(pride|capcut)/.test(m[1]) ? m[1] : ""; };
+// логин: строка из одного «слова» (обрывки значков по 1 символу вокруг — не в счёт)
+const loginOf = (s: string) => { const w = tidy(s).split(" ").filter((x) => /[\p{L}\d]{2}/u.test(x)); const m = w.length === 1 ? w[0].toLowerCase().match(LOGIN) : null; return m && /[a-z]/.test(m[1]) && !/^(pride|capcut)/.test(m[1]) ? m[1] : ""; };
 
-export function extract(raw: Line[]) {
+export function extract(raw: Line[], aspect = 0) {
   // 1) чистим строки; статус-бар и пустое — прочь
   let L = raw.map((l) => ({ ...l, t: tidy(String(l.t || "")) })).filter((l) => l.t && meaningful(l.t))
     .filter((l) => !(/^\d{1,2}[:.]\d{2}\b/.test(l.t) && !/[а-яіїєґ]{3}/i.test(l.t) && (l.y0 ?? 1) < 0.08));
@@ -33,6 +38,8 @@ export function extract(raw: Line[]) {
   const cut = L.findIndex((l) => INPUT.test(l.t));
   if (cut > 0) L = L.slice(0, cut);
   const hasPos = L.some((l) => typeof l.x0 === "number");
+  // полноэкранный скриншот телефона (высота ≥ 1,6 ширины) — есть шапка с именем; обрезанный — шапки нет
+  const full = !aspect || aspect >= 1.6;
 
   // 3) имя и логин: из карточки профиля (имя / логин / «N читачів»), иначе из шапки чата
   let name = "", login = "", start = 0;
@@ -44,13 +51,14 @@ export function extract(raw: Line[]) {
     }
     start = k + 1;
   }
-  const head = L.slice(0, k >= 0 ? Math.max(0, k - 2) : Math.min(L.length, 3)).filter((l) => !hasPos || (l.y0 ?? 0) < 0.2);
+  const head = !full && k < 0 ? [] : L.slice(0, k >= 0 ? Math.max(0, k - 2) : Math.min(L.length, 3))
+    .filter((l) => !hasPos || (l.y0 ?? 0) < (k >= 0 ? 0.2 : 0.1)).filter((l) => !/\d{3}/.test(l.t));
   if (!name) for (const l of head) {
     const cap = l.t.match(/^([A-ZА-ЯІЇЄҐ][\p{L}'’-]{1,20}(?: [A-ZА-ЯІЇЄҐ][\p{L}'’-]{1,20})?)(?![\p{L}\d])/u)?.[1];
     if (cap && !NOT_NAME.test(cap) && !isSys(l.t)) { name = cap; break; }
   }
   if (!login) for (const l of head) { const lg = loginOf(l.t); if (lg) { login = lg; break; } }
-  if (k < 0 && hasPos) start = L.findIndex((l) => (l.y0 ?? 0) >= 0.12 && !head.includes(l)); // после шапки
+  if (k < 0 && hasPos) start = L.findIndex((l) => !head.includes(l)); // после шапки
   if (start < 0) start = 0;
 
   // 4) сообщения: только пузыри клиента (слева); наши ответы (справа) и служебное по центру — прочь
@@ -69,5 +77,7 @@ export function extract(raw: Line[]) {
   const msgs = paras.filter((p) => { const key = p.toLowerCase().replace(/[^\p{L}\d]/gu, ""); if (!key || seen.has(key)) return false; seen.add(key); return true; });
   // текст, где искать телефон: сначала сообщения клиента, потом всё, кроме наших ответов
   const notOurs = body.filter((l) => side(l) !== "ours").map((l) => l.t).join("\n");
-  return { name, login, messages: msgs, searchText: msgs.join("\n"), fallbackText: notOurs };
+  // v5: на крайний случай — все строки скриншота, кроме наших ответов (в т.ч. шапка и «служебные»: номер мог в них попасть)
+  const allText = L.filter((l) => side(l) !== "ours").map((l) => l.t).join("\n");
+  return { name, login, messages: msgs, searchText: msgs.join("\n"), fallbackText: notOurs, allText };
 }

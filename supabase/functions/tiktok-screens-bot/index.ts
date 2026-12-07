@@ -1,4 +1,4 @@
-// tiktok-screens-bot v4 (28.11.2026; v4: со скриншота — только имя, логин и сообщения клиента, служебное выбрасывается (extract.ts); дата по умолчанию — сегодня; v3: дата лида задним числом — в подписи «12.10» / «12.10.2025», в тексте «дата 12.10.2025») — Telegram-бот: менеджер присылает скриншот переписки / комментария TikTok
+// tiktok-screens-bot v5 (08.12.2026; v5: номер ищется и в первом сообщении / на обрезанном скриншоте, больше форматов номера, OCR-путаница букв и цифр, журнал промахов tg_bot_misses; v4 28.11.2026: v4: со скриншота — только имя, логин и сообщения клиента, служебное выбрасывается (extract.ts); дата по умолчанию — сегодня; v3: дата лида задним числом — в подписи «12.10» / «12.10.2025», в тексте «дата 12.10.2025») — Telegram-бот: менеджер присылает скриншот переписки / комментария TikTok
 // (или текст) → бесплатное распознавание (Vercel /api/ocr, Tesseract) → если есть телефон или Telegram-@ник →
 // лид в lead-inbox (platform "tiktok") → «Нераспределённые лиды». Без платного ИИ.
 // Секреты: TIKTOK_BOT_TOKEN — Supabase → Edge Functions → Secrets (ставит владелец, в код и БД не попадает).
@@ -17,15 +17,26 @@ const tg = (method: string, body: unknown) => fetch(`https://api.telegram.org/bo
 const say = (chat: number, text: string, reply?: number) => tg("sendMessage", { chat_id: chat, text, parse_mode: "HTML", disable_web_page_preview: true, ...(reply ? { reply_parameters: { message_id: reply, allow_sending_without_reply: true } } : {}) });
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]!));
 
-// --- тот же фильтр, что в meta-webhook v4 ---
+// --- номера телефонов (v5, 08.12.2026): форматы шире, чем в meta-webhook ---
+// 0XXXXXXXXX, 380XXXXXXXXX, +380…, +38 (0XX) XXX-XX-XX, 8 0XX… (старый формат), XX XXX XX XX (без 0, код оператора UA),
+// 00… и +… — иностранные. Ищем сначала в каждой строке отдельно (чтобы цифры соседней строки не склеились с номером),
+// потом во всём тексте (номер, перенесённый на 2 строки).
+const UA_OP = /^(39|50|63|66|67|68|73|89|91|92|93|94|95|96|97|98|99)/;
+function normPhone(raw: string): string | null {
+  const t = raw.trim(); let d = t.replace(/\D/g, ""); const plus = t.startsWith("+");
+  if (!plus && d.startsWith("00") && d.length >= 11 && d.length <= 15) return "+" + d.slice(2);
+  if (d.length === 10 && d.startsWith("0")) return "+38" + d;
+  if (d.length === 12 && d.startsWith("380")) return "+" + d;
+  if (d.length === 11 && d.startsWith("80")) return "+3" + d;
+  if (d.length === 9 && !plus && UA_OP.test(d)) return "+380" + d;
+  if (plus && d.length >= 11 && d.length <= 13) return "+" + d;
+  return null;
+}
 function phones(t: string) {
+  const re = /(?<!\d)\+?\d[\d \t\-().]{7,24}\d/g, re2 = /(?<!\d)\+?\d[\d\s\-().]{7,24}\d/g;
   const out: string[] = [];
-  for (const raw of t.match(/(?:\+?\d[\d\s\-().]{8,17}\d)/g) || []) {
-    let d = raw.replace(/\D/g, "");
-    if (d.length === 10 && d.startsWith("0")) d = "38" + d;
-    if (d.length === 12 && d.startsWith("380")) out.push("+" + d);
-    else if (d.length >= 11 && d.length <= 13 && raw.trim().startsWith("+")) out.push("+" + d);
-  }
+  for (const line of t.split("\n")) for (const m of line.match(re) || []) { const p = normPhone(m); if (p) out.push(p); }
+  if (!out.length) for (const m of t.match(re2) || []) { const p = normPhone(m); if (p) out.push(p); }
   return [...new Set(out)];
 }
 function tgNick(t: string) {
@@ -33,8 +44,15 @@ function tgNick(t: string) {
   while ((m = re.exec(t))) return m[2];
   return null;
 }
-// OCR путает: O→0 в номерах, «l»→1 и т.п. Чиним только внутри похожих на номер кусков.
-const fixOcr = (t: string) => t.replace(/(?<![\p{L}])[+\dOoОо][\dOoОоlI|\s\-().]{8,20}\d/gu, (s) => s.replace(/[OoОо]/g, "0").replace(/[lI|]/g, "1"));
+// OCR путает цифры с похожими буквами: O→0, l/I/|→1, З→3, б→6, B/В→8, S→5, Z→2, g→9.
+// Меняем только в «словах», где уже есть ≥2 цифры и почти всё остальное — похожие буквы (обычный текст не трогаем).
+const LOOK: Record<string, string> = { O: "0", o: "0", "О": "0", "о": "0", l: "1", I: "1", "|": "1", "З": "3", "з": "3", "б": "6", "Б": "6", B: "8", "В": "8", S: "5", Z: "2", g: "9" };
+// кусок, похожий на номер: цифры и похожие буквы (с пробелами, скобками, дефисами), не внутри слова; цифр — не меньше половины
+const NUMISH = /(?<![\p{L}\d])\+?\(?[\dOoОоlI|ЗзбБBВSZg][\dOoОоlI|ЗзбБBВSZg \-().]{6,24}[\dOoОоlI|ЗзбБBВSZg](?![\p{L}\d])/gu;
+const fixOcr = (t: string) => t.replace(NUMISH, (s) => {
+  const core = s.replace(/[^\p{L}\d|]/gu, ""), dig = (core.match(/\d/g) || []).length;
+  return dig >= 4 && dig / core.length >= 0.5 ? [...s].map((c) => LOOK[c] ?? c).join("") : s;
+});
 // служебные строки скриншота (время, батарея, «Повідомлення», «Надіслати»…) — убираем из текста заявки
 const JUNK = /^(\d{1,2}[:.]\d{2}.*|lte|4g|5g|wi-?fi|\d{1,3}%|повідомлення|сообщение|message|надіслати|отправить|send|активн.*|online|в мережі|в сети)$/i;
 const clean = (t: string) => t.split("\n").map((s) => s.trim()).filter((s) => s.length > 1 && !JUNK.test(s)).join("\n").slice(0, 1500);
@@ -63,7 +81,7 @@ async function ocr(fileId: string) {
   const r = await fetch(OCR_URL, { method: "POST", headers: { "Content-Type": "application/json", "x-ocr-client": "pride-crm" }, body: JSON.stringify({ image: btoa(b) }) });
   const j: any = await r.json().catch(() => ({}));
   if (!j.ok) throw new Error(j.error || `OCR ${r.status}`);
-  return { text: String(j.text || ""), lines: (Array.isArray(j.lines) ? j.lines : []) as Line[] };
+  return { text: String(j.text || ""), lines: (Array.isArray(j.lines) ? j.lines : []) as Line[], aspect: Number(j.h) && Number(j.w) ? Number(j.h) / Number(j.w) : 0 };
 }
 
 Deno.serve(async (req) => {
@@ -102,21 +120,24 @@ Deno.serve(async (req) => {
   const dt = pickDate(String(msg.text || msg.caption || ""), !photo);
   // @аккаунт TikTok из подписи — наш, а не ник клиента: из текста убираем
   const extraText = photo ? dt.rest.replace(/@[\w.]{3,40}/g, " ").trim() : dt.rest;
-  let ex: ReturnType<typeof extract> | null = null, raw = "";
+  let ex: ReturnType<typeof extract> | null = null, raw = "", ocrLines: Line[] = [];
   if (photo) {
-    try { const o = await ocr(photo); raw = o.text; if (o.lines.length) ex = extract(o.lines); }
+    try { const o = await ocr(photo); raw = o.text; ocrLines = o.lines; if (o.lines.length) ex = extract(o.lines, o.aspect); }
     catch (e) { await say(chat, `⚠️ Не вдалося прочитати скриншот (${esc((e as Error).message)}). Спробуйте ще раз або надішліть текстом.`, mid); return new Response("ok"); }
   }
-  // где искать телефон / Telegram-ник: сообщения клиента → всё, кроме наших ответов → (старый OCR) весь текст
+  // где искать телефон / Telegram-ник: сообщения клиента → всё, кроме наших ответов → v5: все строки скриншота, кроме наших
+  // ответов (шапка, «служебные» — номер мог попасть туда) → (старый OCR) весь текст
   const msgText = ex ? fixOcr(ex.searchText) : "";
-  const tries = ex ? [msgText + "\n" + extraText, fixOcr(ex.fallbackText) + "\n" + extraText] : [fixOcr(raw + "\n" + extraText)];
+  const tries = ex ? [msgText + "\n" + extraText, fixOcr(ex.fallbackText) + "\n" + extraText, fixOcr(ex.allText) + "\n" + extraText] : [fixOcr(raw + "\n" + extraText)];
   let ph: string[] = [], nick: string | null = null;
   for (const t of tries) { ph = phones(t); nick = tgNick(t); if (ph.length || nick) break; }
   // текст заявки: только сообщения клиента (+ то, что дописали в подписи)
   const body = ex ? [msgText, extraText].filter(Boolean).join("\n").slice(0, 1500) : clean(fixOcr(raw + "\n" + extraText));
   if (!ph.length && !nick) {
-    const seen = body.slice(0, 700);
-    await say(chat, "Номера телефону чи Telegram-@ніка не знайшов — лід не створено." + (seen ? `\n\nЩо я прочитав:\n<code>${esc(seen)}</code>\n\nМожна надіслати скриншот ще раз із номером у підписі.` : ""), mid);
+    // v5: что прочитал бот — в журнал (для разбора, почему номер не найден); картинку не сохраняем, только file_id Telegram
+    await db.from("tg_bot_misses").insert({ chat_id: chat, message_id: mid, file_id: photo, sender: staff.full_name || staff.email, ocr_text: raw.slice(0, 8000), lines: ocrLines.slice(0, 300), caption: String(msg.caption || msg.text || "").slice(0, 500) }).then(() => null, () => null);
+    const seen = (ex ? [msgText, fixOcr(ex.allText)].find((x) => x.trim()) || "" : body).slice(0, 700);
+    await say(chat, "Номера телефону чи Telegram-@ніка не знайшов — лід не створено." + (seen ? `\n\nЩо я прочитав:\n<code>${esc(seen)}</code>\n\nМожна надіслати скриншот ще раз із номером у підписі (або скриншот «як файл» — без стиснення Telegram читається чіткіше).` : ""), mid);
     return new Response("ok");
   }
 
