@@ -418,7 +418,14 @@ Object.assign(uiCalendar.uk, {"мес":"міс", "ПВ":"ПВ", "ПВ мин.":"
   "Клиенты, объекты, запланированные события и сделки перейдут новому менеджеру. История сохранится.":"Клієнти, об'єкти, заплановані події та угоди перейдуть новому менеджеру. Історія збережеться.",
   "также перейдут его объекты, запланированные события и сделки":"також перейдуть його об'єкти, заплановані події та угоди",
   "Все квартиры":"Усі квартири", "макс. срок":"макс. строк", "кв.":"кв.", "Только 100% оплата":"Лише 100% оплата", "Рассрочка до":"Розстрочка до",
-  "Срок":"Строк", "есть только в секциях":"є лише в секціях", "в других секциях — меньше":"в інших секціях — менше", "только 100% оплата":"лише 100% оплата"});
+  "Срок":"Строк", "есть только в секциях":"є лише в секціях",
+  "Новостройки под клиента":"Новобудови під клієнта", "вариантов в":"варіантів у", "нет вариантов":"немає варіантів", "Условия клиента":"Умови клієнта",
+  "В карточке нет условий оплаты — укажите первый взнос, платёж в месяц или бюджет":"У картці немає умов оплати — вкажіть перший внесок, платіж на місяць або бюджет",
+  "Первый взнос, $":"Перший внесок, $", "Платёж в месяц до, $":"Платіж на місяць до, $", "Подобрать по этим условиям":"Підібрати за цими умовами",
+  "Подходящих квартир в наличии нет. Попробуйте изменить взнос, платёж или район.":"Відповідних квартир у наявності немає. Спробуйте змінити внесок, платіж або район.",
+  "секц.":"секц.", "в рассрочку":"у розстрочку", "Готовим презентацию…":"Готуємо презентацію…", "Выбранные квартиры уже проданы — обновите подбор":"Обрані квартири вже продані — оновіть підбір",
+  "Клиент увидит район, фото, планировку и расчёт рассрочки — без названия ЖК. В историю клиента запишется, какие квартиры каких ЖК предложены.":"Клієнт побачить район, фото, планування і розрахунок розстрочки — без назви ЖК. В історію клієнта запишеться, які квартири яких ЖК запропоновано.",
+  "Новостройки в подборке":"Новобудови в підбірці", "бюджет":"бюджет", "рассрочка":"розстрочка", "Хаджибейский":"Хаджибейський", "Пересыпский":"Пересипський", "Приморский":"Приморський", "Киевский":"Київський", "в других секциях — меньше":"в інших секціях — менше", "только 100% оплата":"лише 100% оплата"});
 Object.assign(uiCalendar.en || (uiCalendar.en = {}), {"мес":"mo", "ПВ":"DP", "ПВ мин.":"min DP", "Все квартиры":"All flats", "макс. срок":"max term", "кв.":"flats", "Только 100% оплата":"Full payment only", "Рассрочка до":"Installment up to",
   "Срок":"Term", "есть только в секциях":"only in sections", "только 100% оплата":"full payment only"});
 function i18nDict(lang){
@@ -1901,6 +1908,9 @@ function PresentationComposer({lead, leadDbId, items, currentProfile, agencyName
     setBusy(""); if(error) return alert(error.message);
     const {data:sel} = await supabase.from("client_selections").select("*").eq("id", data.id).maybeSingle();
     setDone({...data, sel}); onDone?.();
+    // новостройки: в историю клиента — какие квартиры каких ЖК предложены (клиенту названия ЖК не показываются)
+    const nbh = list.map(x => x.nb_hist).filter(Boolean);
+    if(nbh.length) addLeadHistory({id:leadDbId}, "event", `${T("Новостройки в подборке")} «${title}»:\n${nbh.join("\n")}`, currentProfile);
     // историю клиента со ссылками и контактами пишет сервер (client_selection_create) — для любого способа создания подборки
   };
   const link = done?.token ? amSelectionLink(done.token) : "";
@@ -3146,6 +3156,86 @@ function LeadPeek({x, lang="ru", om, onClose, onOpenFull, onCall, onTask, onStag
 }
 
 // Блок «Автоподбор» в карточке клиента
+// ===== Автоподбор новостроек под клиента (07.12.2026) =====
+// Квартиры из ВСЕХ ЖК раздела «Новострой» под условия клиента: первый взнос, платёж в месяц, бюджет, район, комнаты.
+// Условия берутся из заметки клиента и карточки автоподбора (SQL nb_lead_terms), менеджер может поправить. Подбор — nb_match_lead
+// (наличие и расчёт рассрочки — те же, что в разделе «Новострой»). Подборка — из разных ЖК в одной презентации; клиенту — без названия ЖК,
+// в историю клиента — какие квартиры каких ЖК предложены (nb_hist).
+const NB_AM_DISTRICTS = ["Приморский", "Киевский", "Хаджибейский", "Пересыпский"];
+// как nb_district_key в базе: укр/рус написание и старые названия (Малиновский → Хаджибейский, Суворовский → Пересыпский)
+const nbDistrictKey = x => { const t = String(x || "").toLowerCase().replace(/і/g,"и").replace(/[їє]/g,"е");
+  return /малин|хадж/.test(t) ? "хадж" : /суворов|пересы|пересип/.test(t) ? "перес" : /примор/.test(t) ? "примо" : /киевс|киев/.test(t) ? "киев" : t.slice(0,5); };
+function NbLeadMatch({lead, leadId, lang="ru", onSend}){
+  const T = x => tr(lang, x);
+  const [terms,setTerms] = useState(null); const [form,setForm] = useState(null); const [rows,setRows] = useState(null);
+  const [busy,setBusy] = useState(""); const [open,setOpen] = useState(false); const [picked,setPicked] = useState({});
+  const run = useCallback(async (over = {}) => {
+    if(!leadId) return; setBusy("search");
+    const [{data:t}, {data:r, error}] = await Promise.all([supabase.rpc("nb_lead_terms", {p_lead:leadId}), supabase.rpc("nb_match_lead", {p_lead:leadId, p_over:over, p_limit:40})]);
+    const tt = t || {}; setTerms(tt);
+    setForm(f => f || {first:tt.first ?? "", monthly:tt.monthly ?? "", budget:tt.budget ?? "", rooms:tt.rooms ?? "", district:tt.district ? NB_AM_DISTRICTS.find(d => nbDistrictKey(d) === nbDistrictKey(tt.district)) || tt.district : ""});
+    setRows(error ? [] : (r || [])); setBusy("");
+  }, [leadId]);
+  useEffect(() => { run({}); }, [run]);
+  // условия, поправленные менеджером: пустое поле = условие не учитывать
+  const search = () => { const n = v => v === "" || v == null ? null : Number(v);
+    const o = {first:n(form.first), monthly:n(form.monthly), budget:n(form.budget), rooms:n(form.rooms), district:form.district || null};
+    o.installment = !!(o.first || o.monthly) || !!terms?.installment; setPicked({}); run(o); };
+  const groups = useMemo(() => { const g = new Map(); (rows || []).forEach(r => { if(!g.has(r.source_id)) g.set(r.source_id, {name:r.complex, district:r.district, rows:[]}); g.get(r.source_id).rows.push(r); }); return [...g.entries()]; }, [rows]);
+  const pickedIds = Object.keys(picked).filter(k => picked[k]).map(Number);
+  // презентация: те же карточки, что в разделе «Новострой» (фото ЖК, планировка, расчёт рассрочки), без названия ЖК
+  const send = async () => {
+    if(!pickedIds.length) return; setBusy("send");
+    try {
+      const sids = [...new Set((rows || []).filter(r => picked[r.unit_id]).map(r => r.source_id))];
+      const [{data:srcs}, {data:units}] = await Promise.all([supabase.from("nb_sources").select("*").in("id", sids), supabase.from("nb_units").select("*").in("nb_source_id", sids)]);
+      const items = [];
+      for(const sid of sids){
+        const src = (srcs || []).find(x => x.id === sid); if(!src) continue;
+        const all = (units || []).filter(u => u.nb_source_id === sid); const pm = nbPosMap(all);
+        const vs = nbPanelVariants(src.meta); const v = src.meta?.plan?.seg_chips ? vs[0] : vs[Math.min(Number(src.meta?.plan?.default_idx) || 0, Math.max(0, vs.length - 1))];
+        all.filter(u => picked[u.id] && (!u.status || u.status === "free")).forEach(u => items.push(nbUnitToItem(u, src, v ? [v] : [], lang, {pos:pm.get(u.id)})));
+      }
+      if(!items.length) return alert(T("Выбранные квартиры уже проданы — обновите подбор"));
+      onSend?.(items);
+    } finally { setBusy(""); }
+  };
+  if(!leadId) return null;
+  const total = (rows || []).length, zhk = groups.length;
+  const tsum = terms ? [terms.first && `${T("ПВ")} ${nbUsd(terms.first)}`, terms.monthly && `${nbUsd(terms.monthly)}/${T("мес")}`, terms.budget && `${T("бюджет")} ${nbUsd(terms.budget)}`,
+    terms.district, terms.rooms != null && (terms.rooms === 0 ? T("студия") : `${terms.rooms} ${T("комн.")}`), terms.installment && T("рассрочка")].filter(Boolean).join(" · ") : "";
+  return <div className="card" style={{padding:12, display:"grid", gap:8, border:"1.5px solid #F5C518"}}>
+    <button className="row" style={{background:"none", border:0, padding:0, color:"inherit", textAlign:"left", cursor:"pointer"}} onClick={() => setOpen(!open)}>
+      <b>🏗 {T("Новостройки под клиента")}: {busy === "search" ? "…" : total ? `${total} ${T("вариантов в")} ${zhk} ${T("ЖК")}` : T("нет вариантов")}</b><i>{open ? "▴" : "▾"}</i>
+    </button>
+    <small className="muted">{tsum ? `${T("Условия клиента")}: ${tsum}` : T("В карточке нет условий оплаты — укажите первый взнос, платёж в месяц или бюджет")}</small>
+    {open && form && <>
+      <div className="grid2" style={{gap:8}}>
+        <label><small>{T("Первый взнос, $")}</small><input className="input" inputMode="numeric" value={form.first} onChange={e => setForm({...form, first:e.target.value.replace(/\D/g,"")})}/></label>
+        <label><small>{T("Платёж в месяц до, $")}</small><input className="input" inputMode="numeric" value={form.monthly} onChange={e => setForm({...form, monthly:e.target.value.replace(/\D/g,"")})}/></label>
+        <label><small>{T("Бюджет до, $")}</small><input className="input" inputMode="numeric" value={form.budget} onChange={e => setForm({...form, budget:e.target.value.replace(/\D/g,"")})}/></label>
+        <label><small>{T("Комнат")}</small><select className="input" value={form.rooms} onChange={e => setForm({...form, rooms:e.target.value})}><option value="">{T("Любое")}</option><option value="0">{T("Студия")}</option>{[1,2,3,4].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
+        <label style={{gridColumn:"1 / -1"}}><small>{T("Район")}</small><select className="input" value={form.district} onChange={e => setForm({...form, district:e.target.value})}><option value="">{T("Любой")}</option>{[...new Set([...NB_AM_DISTRICTS, form.district].filter(Boolean))].map(d => <option key={d} value={d}>{T(d)}</option>)}</select></label>
+      </div>
+      <Button variant="soft" onClick={search} disabled={busy === "search"}>🔎 {T("Подобрать по этим условиям")}</Button>
+      {total === 0 && busy !== "search" && <p className="muted">{T("Подходящих квартир в наличии нет. Попробуйте изменить взнос, платёж или район.")}</p>}
+      {groups.map(([sid, g]) => <div key={sid} style={{display:"grid", gap:6}}>
+        <b style={{marginTop:6}}>{g.name}{g.district ? ` · ${T(g.district)}` : ""} <span className="muted">· {g.rows.length}</span></b>
+        {g.rows.map(r => <label key={r.unit_id} className={cn("matchItem", picked[r.unit_id] && "on")} style={{display:"flex", gap:10, alignItems:"flex-start", cursor:"pointer"}}>
+          <input type="checkbox" style={{width:20, height:20, marginTop:2, flex:"0 0 auto"}} checked={!!picked[r.unit_id]} onChange={e => setPicked({...picked, [r.unit_id]:e.target.checked})}/>
+          <span style={{display:"grid", gap:2, minWidth:0}}>
+            <span>№ {r.unit_no}{r.section ? ` · ${T("секц.")} ${r.section}` : ""}{r.floor != null ? ` · ${r.floor} ${T("эт.")}` : ""}{r.rooms != null ? ` · ${r.rooms === 0 ? T("студия") : `${r.rooms} ${T("комн.")}`}` : ""} · {r.area} м²</span>
+            <small>{T("Цена")} {nbUsd(r.price_full)}{r.months ? ` · ${T("в рассрочку")} ${nbUsd(r.price_inst)} · ${T("ПВ")} ${nbUsd(r.first_pay)} · ${nbUsd(r.monthly)} × ${r.months} ${T("мес")}` : ""}</small>
+          </span>
+        </label>)}
+      </div>)}
+      {total > 0 && <McBtn tone="dark" style={{minHeight:52, fontSize:15, background:"#0D9488", borderColor:"#0D9488", color:"#fff"}} disabled={!pickedIds.length || busy === "send"} onClick={send}>
+        📨 {busy === "send" ? T("Готовим презентацию…") : `${T("Презентация клиенту")} · ${pickedIds.length}`}</McBtn>}
+      {total > 0 && <small className="muted">{T("Клиент увидит район, фото, планировку и расчёт рассрочки — без названия ЖК. В историю клиента запишется, какие квартиры каких ЖК предложены.")}</small>}
+    </>}
+  </div>;
+}
+
 function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="", lang="ru", onOpenProperty}){
   const leadId = isDbLeadId(lead.id) ? Number(lead.id) : null;
   const isAdmin = role === "Администратор директор" || role === "Администратор тех отдел";
@@ -3366,6 +3456,7 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
       {m && <button className="chip" disabled={!!busy || an?.loading} onClick={searchAnalytics}>⚡ {tr(lang,"Быстрый поиск на площадках")}</button>}
     </div>
     <McBtn tone="dark" style={{width:"100%", minHeight:52, fontSize:15, background:"#4338CA", borderColor:"#4338CA", color:"#fff"}} onClick={()=>setAnaOpen(true)}>📊 {tr(lang,"Открыть «Аналитику» с фильтрами клиента")}</McBtn>
+    <NbLeadMatch lead={lead} leadId={leadId} lang={lang} onSend={items => setAmComposer(items)}/>
     {anaOpen && <AnalyticsForClient lead={lead} lang={lang} properties={properties} currentProfile={currentProfile} agencyName={agencyName}
       preset={amAnalyticsPreset({lead, prof, deal:prof?.deal_type, budget:m?.matching_parameters?.budget_usd || prof?.budget || undefined})} onClose={()=>setAnaOpen(false)}
       onSend={items=>{ setAnaOpen(false); setAmComposer(items); }}/>}
@@ -9774,7 +9865,9 @@ function nbUnitToItem(u, source, vs, lang, {full=false, pos=null}={}){
   const hideR = !!source.meta?.pres_hide_renders, hideP = !!source.meta?.pres_hide_plans;
   const photos = hideR ? [] : (source.meta?.media?.renders || []).filter(x => !x.off && x.url).map(x => x.url).slice(0, 10);
   const flat_plan = hideP ? null : nbFlatPlanFor(u, source.meta);
-  return {own:false, nbUnit:true, nb_unit_id:u.id, title:`${roomsTxt}, ${u.area} м²`, price:Math.round((c?.base ?? Number(u.total_price)) || 0) || null, currency:"USD", district:source.meta?.district || null, city:source.meta?.city || null,
+  // для истории клиента (только команде, клиенту не уходит): какая квартира какого ЖК предложена
+  const nb_hist = `🏗 ${source.title} — № ${u.unit_no}${house ? `, ${nbSectionWord(source.meta) ? L("секция","секція") : L("дом","будинок")} ${house}` : ""}${u.floor != null ? `, ${u.floor} ${L("эт.","пов.")}` : ""}, ${roomsTxt.toLowerCase()}, ${u.area} м², ${nbUsd(c?.base ?? u.total_price)}`;
+  return {own:false, nbUnit:true, nb_unit_id:u.id, nb_hist, title:`${roomsTxt}, ${u.area} м²`, price:Math.round((c?.base ?? Number(u.total_price)) || 0) || null, currency:"USD", district:source.meta?.district || null, city:source.meta?.city || null,
     rooms:u.rooms, area:u.area, floor:u.floor, description:desc, photo_urls:photos, main_photo_url:photos[0] || null,
     // есть планировка квартиры с сайта — план этажа целиком не нужен (он показывается с выделенной квартирой)
     layout:flat_plan || hideP ? null : (nbUnitPlanFor(u, source.meta, pos) || nbCardPlanFor(u, source.meta) || nbLayoutFor(u, source.meta?.media)), flat_plan, payment:nbPaymentFor(u, plan, vs, full),
