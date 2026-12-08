@@ -165,9 +165,9 @@ export function FlatPlan({ p }) {
   </section>;
 }
 
-function Item({ x, token, onSeen, index, total, onNav }) {
+function Item({ x, token, onSeen, index, total, onNav, preview = false }) {
   const ref = useRef(null); const [state, setState] = useState(""); const [note, setNote] = useState(""); const [sent, setSent] = useState(false);
-  useEffect(() => { const el = ref.current; if (!el || !("IntersectionObserver" in window)) return; const o = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { onSeen(x.id); o.disconnect(); } }, { threshold: .4 }); o.observe(el); return () => o.disconnect(); }, [x.id]);
+  useEffect(() => { const el = ref.current; if (preview || !el || !("IntersectionObserver" in window)) return; const o = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { onSeen(x.id); o.disconnect(); } }, { threshold: .4 }); o.observe(el); return () => o.disconnect(); }, [x.id]);
   const react = async (kind) => { setState(kind); await call({ t: token, action: kind, item_id: x.id, comment: note || null }); setSent(true); };
   const specs = [["Тип", x.property_type], ["Угода", x.deal_type], ["Кімнати", x.rooms], ["Площа", x.area && `${x.area} м²`], ["Поверх", x.floor && `${x.floor}${x.total_floors ? ` / ${x.total_floors}` : ""}`], ["Стан", x.condition], ["ЖК", x.complex_name]].filter(s => s[1]);
   const perM2 = x.price && x.area >= 10 ? money(x.price / x.area, x.currency) : null;
@@ -185,19 +185,40 @@ function Item({ x, token, onSeen, index, total, onNav }) {
       {Array.isArray(x.advantages) && x.advantages.length > 0 && <div className="psAdv">{x.advantages.map((a, i) => <span key={i}>✓ {a}</span>)}</div>}
       {x.description && <div style={{ marginBottom: 14 }}><h4 className="psH">Опис</h4><p style={{ whiteSpace: "pre-line", lineHeight: 1.6, margin: "6px 0 0", color: "#27272a" }}>{x.description}</p></div>}
       {x.layout && <div style={{ marginBottom: 14 }}><h4 className="psH">Планування</h4><img src={x.layout} alt="Планування" loading="lazy" style={{ width: "100%", borderRadius: 18, marginTop: 6, background: "#fff", border: "1px solid #e4e4e7" }} /></div>}
-      <div className="psReact">
+      {!preview && <div className="psReact">
       {sent ? <p style={{ fontWeight: 800, color: "#047857", margin: 0 }}>{state === "interested" ? "Дякуємо! Менеджер зв'яжеться з вами." : "Дякуємо за відгук."}</p> : <>
         <textarea className="input" value={note} onChange={e => setNote(e.target.value)} placeholder="Коментар (необов'язково)" style={{ width: "100%", boxSizing: "border-box", minHeight: 44 }} />
         <div className="grid2" style={{ marginTop: 10 }}>
           <button className="btn psGold" style={{ minHeight: 48 }} onClick={() => react("interested")}>👍 Цікавить</button>
           <button className="btn soft" style={{ minHeight: 48 }} onClick={() => react("not_suitable")}>Не підходить</button>
         </div></>}
-      </div>
+      </div>}
       {total > 1 && <div className="grid2" style={{ marginTop: 10 }}>
         <button className="btn soft" disabled={index === 0} onClick={() => onNav(index - 1)}>‹ Попередній</button>
         <button className="btn soft" disabled={index === total - 1} onClick={() => onNav(index + 1)}>Наступний ›</button>
       </div>}
     </ListingCard>
+  </div>;
+}
+
+// Просмотр объекта «как увидит клиент» — для менеджера в CRM, без создания подборки и без статистики просмотров.
+// x — объект презентации (как в client_selection_items.public_data: photos, payment, flat_plan, layout…).
+export function ClientPreview({ x, onClose, actions = null }) {
+  useEffect(() => { const k = e => e.key === "Escape" && onClose?.(); window.addEventListener("keydown", k); const o = document.body.style.overflow; document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", k); document.body.style.overflow = o; }; }, []);
+  if (!x) return null;
+  return <div className="pubSel" style={{ position: "fixed", inset: 0, zIndex: 1000, overflowY: "auto", background: "#F6F4EF", color: "#141414", fontFamily: 'Manrope, "Segoe UI", Roboto, Arial, sans-serif' }}>
+    <style>{PS_CSS}</style>
+    <div style={{ position: "sticky", top: 0, zIndex: 2, background: "#0E0E10", color: "#fff", borderBottom: "3px solid #F5C518" }}>
+      <div className="psWrap" style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 54 }}>
+        <b style={{ flex: 1, fontSize: 15 }}>👁 Так побачить клієнт</b>
+        <button className="btn psGold" style={{ minHeight: 40, padding: "0 16px" }} onClick={onClose}>✕ Закрити</button>
+      </div>
+    </div>
+    <main className="psWrap" style={{ paddingTop: 16, paddingBottom: 40 }}>
+      <Item x={x} index={0} total={1} preview onNav={() => {}} onSeen={() => {}} />
+      {actions && <div style={{ display: "grid", gap: 8, marginTop: 14 }}>{actions}</div>}
+    </main>
   </div>;
 }
 

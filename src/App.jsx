@@ -4,6 +4,7 @@ import ListingCard from "./ListingCard.jsx";
 import { createPortal } from "react-dom";
 import { supabase, SUPABASE_URL, SUPABASE_KEY } from "./supabaseClient";
 import { processUnitPlans } from "./nbUnitPlans.js";
+import { ClientPreview } from "./PublicSelection.jsx";
 const stages = ["Новый Лид","Первый контакт","В работе","Назначена встреча","Проведена встреча","Думает","Задаток","Сделка","Отказ","Отложили"];
 // Этапы, сохранённые раньше на украинском/английском, показываем в общих колонках воронки
 const LEGACY_STAGE = {"Новий лід":"Новый Лид","New Lead":"Новый Лид","Перший контакт":"Первый контакт","У роботі":"В работе","В роботі":"В работе","Призначено зустріч":"Назначена встреча","Зустріч проведено":"Проведена встреча","Думає":"Думает","Завдаток":"Задаток","Угода":"Сделка","Відмова":"Отказ","Відклали":"Отложили"};
@@ -3217,11 +3218,19 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
       onSend?.(items);
     } finally { setBusy(""); }
   };
+  // «👁 Смотреть»: квартира так, как её увидит клиент (те же условия, что пойдут в подборку)
+  const [look0,setLook] = useState(null);
+  const look = async (r) => {
+    const [{data:src}, {data:all}] = await Promise.all([supabase.from("nb_sources").select("*").eq("id", r.source_id).maybeSingle(), supabase.from("nb_units").select("*").eq("nb_source_id", r.source_id).limit(5000)]);
+    const u = (all || []).find(x => x.id === r.unit_id); if(!src || !u) return;
+    const vs = nbPanelVariants(src.meta); const v = src.meta?.plan?.seg_chips ? vs[0] : vs[Math.min(Number(src.meta?.plan?.default_idx) || 0, Math.max(0, vs.length - 1))];
+    setLook(nbPreviewOf(nbUnitToItem(u, src, v ? [nbVariantFor(v, u, src.meta)] : [], lang, {full:true, pos:nbPosMap(all).get(u.id)}))); };
   if(!leadId) return null;
   const total = (rows || []).length, zhk = groups.length;
   const tsum = terms ? [terms.first && `${T("ПВ")} ${nbUsd(terms.first)}`, terms.monthly && `${nbUsd(terms.monthly)}/${T("мес")}`, terms.budget && `${T("бюджет")} ${nbUsd(terms.budget)}`,
     terms.district, terms.rooms != null && (terms.rooms === 0 ? T("студия") : `${terms.rooms} ${T("комн.")}`), terms.installment && T("рассрочка")].filter(Boolean).join(" · ") : "";
   return <div className="card" style={{padding:12, display:"grid", gap:8, border:"1.5px solid #F5C518"}}>
+    {look0 && createPortal(<ClientPreview x={look0} onClose={() => setLook(null)}/>, document.body)}
     <button className="row" style={{background:"none", border:0, padding:0, color:"inherit", textAlign:"left", cursor:"pointer"}} onClick={() => setOpen(!open)}>
       <b>🏗 {T("Новостройки под клиента")}: {busy === "search" ? "…" : total ? `${total} ${T("вариантов в")} ${zhk} ${T("ЖК")}` : T("нет вариантов")}</b><i>{open ? "▴" : "▾"}</i>
     </button>
@@ -3250,7 +3259,10 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
           location={[r.district && T(r.district), r.section && `${T("секц.")} ${r.section}`, r.floor != null && `${r.floor} ${T("эт.")}`, `№ ${r.unit_no}`].filter(Boolean).join(" · ")}
           price={nbUsd(r.price_full)} priceSub={r.months ? <small className="muted" style={{display:"block", fontSize:12, fontWeight:600}}>{T("в рассрочку")} {nbUsd(r.price_inst)}</small> : null}
           chips={[r.months && `${T("ПВ")} ${nbUsd(r.first_pay)}`, r.months && `${nbUsd(r.monthly)} × ${r.months} ${T("мес")}`, r.rooms != null && (r.rooms === 0 ? T("студия") : `${r.rooms} ${T("комн.")}`), `${r.area} м²`]}>
-          <Button variant={on ? "primary" : "soft"} className="full" style={{minHeight:46, fontWeight:800, borderRadius:14}} onClick={() => setPicked(p => ({...p, [r.unit_id]:!p[r.unit_id]}))}>{on ? `✓ ${T("В подборке")}` : `＋ ${T("Добавить в подборку")}`}</Button>
+          <div style={{display:"flex", gap:6}}>
+            <Button variant="soft" style={{minHeight:46, fontWeight:800, borderRadius:14}} onClick={() => look(r)}>👁 {T("Смотреть")}</Button>
+            <Button variant={on ? "primary" : "soft"} className="full" style={{minHeight:46, fontWeight:800, borderRadius:14, flex:1}} onClick={() => setPicked(p => ({...p, [r.unit_id]:!p[r.unit_id]}))}>{on ? `✓ ${T("В подборке")}` : `＋ ${T("Добавить в подборку")}`}</Button>
+          </div>
         </ListingCard>; })}</div>
       {terms?.renovation && !bare && busy !== "search" && <Button variant="soft" onClick={showBare}>🧱 {T("Предложить варианты без ремонта")}</Button>}
       {total > 0 && <McBtn tone="dark" style={{minHeight:52, fontSize:15, background:"#0D9488", borderColor:"#0D9488", color:"#fff"}} disabled={!pickedIds.length || busy === "send"} onClick={send}>
@@ -9925,6 +9937,9 @@ function nbUnitToItem(u, source, vs, lang, {full=false, pos=null}={}){
     layout:flat_plan || hideP ? null : (nbUnitPlanFor(u, source.meta, pos) || nbCardPlanFor(u, source.meta) || nbLayoutFor(u, source.meta?.media)), flat_plan, payment,
     advantages:adv, condition:renoM2 ? L("Новостройка · ремонт от застройщика по желанию","Новобудова · ремонт від забудовника за бажанням") : source.meta?.renovation ? L("Новостройка с ремонтом","Новобудова з ремонтом") : L("Новостройка","Новобудова"), property_type:office ? L("Офис в бизнес-центре","Офіс у бізнес-центрі") : u.property_type === "commercial" ? L("Коммерческое помещение","Комерційне приміщення") : L("Квартира в новостройке","Квартира в новобудові"), contact_name:"", contact_phone:""};
 }
+// Объект презентации новостройки → вид клиентской страницы (как в публичной подборке): для «👁 Смотреть»
+const nbPreviewOf = (it) => it && ({title:it.title, price:it.price, currency:it.currency || "USD", city:it.city, district:it.district, rooms:it.rooms, area:it.area, floor:it.floor,
+  property_type:it.property_type, condition:it.condition, description:it.description, advantages:it.advantages, photos:it.photo_urls || [], payment:it.payment, flat_plan:it.flat_plan, layout:it.layout});
 // Выбор клиента для презентации (только клиенты, которых менеджер видит по правам)
 function NbPickClient({lang, onPick, onClose, extra=null}){
   const [q,setQ] = useState(""); const [list,setList] = useState([]); const [busy,setBusy] = useState(false);
@@ -10142,6 +10157,7 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
   const [note,setNote] = useState("");
   const [editPlan,setEditPlan] = useState(false);
   const [picked,setPicked] = useState([]);       // квартиры для презентации
+  const [preview,setPreview] = useState(null);   // «👁 Смотреть»: квартира так, как её увидит клиент ({x, row})
   const [pickClient,setPickClient] = useState(false);
   const [planJob,setPlanJob] = useState(null);  // фоновая обработка поквартирных планировок с Диска
   // Администратор открыл ЖК → проверяем Диск (не чаще раза в 12 часов): новые секции/очереди/файлы планировок
@@ -10293,7 +10309,7 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
           {!v.reno && nbRenoM2(u, source.meta) > 0 && <small style={{display:"block", color:"#0F7B3F"}}>🛠 {tr(lang,"Можно с ремонтом")}: +{nbUsd(nbRenoM2(u, source.meta) * (Number(u.area) || 0))} ({nbUsd(nbRenoM2(u, source.meta))}/м²)</small>}
           {(() => { const o = nbDiscOffer(u, source.meta, v); return o && <small style={{display:"block", color:"#B45309", margin:"2px 0 4px"}}>💡 {tr(lang,"При ПВ")} {o.from}% {tr(lang,"скидка")} {o.disc_pct}%: {tr(lang,"взнос")} {nbUsd(o.first)} ({tr(lang,"экономия")} {nbUsd(o.disc)}), {tr(lang,"далее")} {nbUsd(o.monthly)} × {o.months}</small>; })()}
           <div style={{display:"flex", gap:6}}>
-            <button className="nbPriceBtn" style={{flex:1}} onClick={() => share({u, c})}>📤 {tr(lang,"Текст")}</button>
+            <button className="nbPriceBtn" style={{flex:1}} onClick={() => setPreview({x:nbPreviewOf(nbUnitToItem(u, source, variants.length ? [v] : [], lang, {full:true, pos:nbPosMap(units).get(u.id)})), row:{u, c}})}>👁 {tr(lang,"Смотреть")}</button>
             <button className="nbPriceBtn" style={{flex:1, ...(picked.some(x => x.id === u.id) ? {background:"#F5C518", color:"#0B0B0C"} : {})}} onClick={() => setPicked(p => p.some(x => x.id === u.id) ? p.filter(x => x.id !== u.id) : [...p, u])}>{picked.some(x => x.id === u.id) ? "✓ " + tr(lang,"В презентации") : "＋ " + tr(lang,"В презентацию")}</button>
           </div>
         </div>; })}</div>
@@ -10325,6 +10341,9 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
         if(gone.length) alert(tr(lang,"Уже продано / в брони по шахматке — убрано из презентации:") + " " + gone.map(u => u.unit_no).join(", "));
         setPicked(ok); if(!ok.length) return;
         const pm = nbPosMap(all?.length ? all : (units || [])); setComposer({lead:l, items:ok.map(u => nbUnitToItem(u, source, presSel.map(i => variants[i]).filter(Boolean), lang, {full:presFull, pos:pm.get(u.id)}))}); }}/>}
+    {preview && createPortal(<ClientPreview x={preview.x} onClose={() => setPreview(null)} actions={<>
+      <button className="btn soft" style={{minHeight:48}} onClick={() => share(preview.row)}>📤 {tr(lang,"Текст клиенту")}</button>
+      <button className="btn psGold" style={{minHeight:48}} onClick={() => { const u = preview.row.u; setPicked(p => p.some(x => x.id === u.id) ? p : [...p, u]); setPreview(null); }}>{picked.some(x => x.id === preview.row.u.id) ? "✓ " + tr(lang,"В презентации") : "＋ " + tr(lang,"В презентацию")}</button></>}/>, document.body)}
     {composer && <PresentationComposer lead={composer.lead} leadDbId={composer.lead.id} items={composer.items} properties={[]} currentProfile={currentProfile} agencyName={agencyName} lang={lang}
       onClose={() => setComposer(null)} onDone={() => setPicked([])}/>}
   </div>;
@@ -10337,7 +10356,7 @@ Object.assign(uiCalendar.uk, {"Любая":"Будь-яка", "Рассрочк�
   "Сохранить и пересчитать":"Зберегти і перерахувати", "Обновить наличие сейчас":"Оновити наявність зараз", "Последние обновления":"Останні оновлення", "Сохранено, рассрочка пересчитана":"Збережено, розстрочку перераховано", "Обновлено":"Оновлено",
   "Наличие и рассрочка":"Наявність і розстрочка", "свободных":"вільних", "новых":"нових", "продано":"продано", "цен изменилось":"цін змінилося", "цен":"цін", "обновлено":"оновлено", "Условия":"Умови", "Условия рассрочки ещё не заданы — впишите ПВ и срок, CRM посчитает":"Умови розстрочки ще не задані — впишіть ПВ і термін, CRM порахує",
   "Бюджет до, $":"Бюджет до, $", "первый взнос":"перший внесок", "Платёж в месяц до, $":"Платіж на місяць до, $", "Этаж от – до":"Поверх від – до", "Меньше платёж":"Менший платіж", "По площади":"За площею", "Тип":"Тип", "Квартиры":"Квартири", "Коммерция":"Комерція",
-  "Коммерческая":"Комерція", "от":"від", "Коммерческая недвижимость":"Комерційна нерухомість", "Коммерция в новостройках":"Комерція в новобудовах", "Вторичная коммерция":"Вторинка",
+  "Коммерческая":"Комерція", "от":"від", "Смотреть":"Дивитись", "Текст клиенту":"Текст клієнту", "Коммерческая недвижимость":"Комерційна нерухомість", "Коммерция в новостройках":"Комерція в новобудовах", "Вторичная коммерция":"Вторинка",
   "В шахматках ЖК сейчас нет свободных коммерческих помещений.":"У шахматках ЖК зараз немає вільних комерційних приміщень.",
   "С ремонтом":"З ремонтом", "Ремонт":"Ремонт", "Можно с ремонтом":"Можна з ремонтом", "Ремонт от застройщика":"Ремонт від забудовника",
   "новая":"нова", "Цена":"Ціна", "В рассрочку":"У розстрочку", "В месяц":"На місяць", "Отправить клиенту":"Надіслати клієнту", "Показать ещё":"Показати ще", "секция":"секція", "студия":"студія", "Студия":"Студія", "далее":"далі", "итого":"разом", "При 100% оплате":"При 100% оплаті",
