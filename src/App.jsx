@@ -2318,7 +2318,10 @@ async function amBuildSelectionPdf({selection, items, currentProfile, agencyName
       noPhotoText:L("Фото уточняйте у менеджера","Фото уточнюйте в менеджера")});
     // новостройки: планировка квартиры + таблица оплаты (только выбранные менеджером варианты)
     if(d.payment || d.flat_plan) await presNbPage(pages,{pal:pp, agencyName, lang, index:i, total:items.length, label:txt.property,
-      title:`${pubClean(d.title) || txt.property} — ${d.payment ? L("планировка и оплата","планування та оплата") : L("планировка","планування")}`, payment:d.payment || null, flatPlan:d.flat_plan || null, layout:d.layout || null, renoTag:!!d.payment?.reno});
+      title:`${pubClean(d.title) || txt.property} — ${d.payment ? L("планировка и оплата","планування та оплата") : L("планировка","планування")}`, payment:d.payment || null, flatPlan:d.flat_plan || null, layout:d.layout || null, renoTag:!!d.payment?.reno, premise:nbIsPremise(d.property_type)});
+    // коммерция: план помещения — на странице выше, расположение на этаже — отдельной страницей крупно
+    if(d.flat_plan && nbIsPremise(d.property_type) && (!d.flat_plan.floor_only || d.flat_plan.hq)) await presNbPage(pages,{pal:pp, agencyName, lang, index:i, total:items.length, label:txt.property,
+      title:`${pubClean(d.title) || txt.property} — ${L("расположение на этаже","розташування на поверсі")}`, payment:null, flatPlan:d.flat_plan, layout:null, premise:true, floorView:true});
     // ремонт от застройщика: второй вид оплаты «з ремонтом» — отдельной страницей
     if(d.payment?.reno) await presNbPage(pages,{pal:pp, agencyName, lang, index:i, total:items.length, label:txt.property,
       title:`${pubClean(d.title) || txt.property} — ${L("оплата с ремонтом","оплата з ремонтом")}${d.payment.reno_sum ? ` (${L("ремонт","ремонт")} ${amMoney(d.payment.reno_sum, "USD")}${d.payment.reno_m2 ? `, $${d.payment.reno_m2}/м²` : ""})` : ""}`, payment:d.payment.reno, flatPlan:null, layout:null});
@@ -4796,6 +4799,8 @@ async function presObjectPage(pages,{pal,agencyName,lang,index,total,label,title
   if(hint){ctx.fillStyle=pal.accentInk;ctx.font=`800 17px ${PRES_SANS}`;presSpaced(ctx,String(hint).toUpperCase(),PRES_M,footerTop-6,1.6);}
   presPush(pages,c,.93);
 }
+// коммерция (помещение / офис): в планировках слово «помещение» вместо «квартира»
+const nbIsPremise = (t) => /помещ|приміщ|офис|офіс|коммерц|комерц|commercial/i.test(String(t || ""));
 // ===== Новобудови в PDF: планировка квартиры (вырез из плана этажа) + жёлтая таблица оплаты =====
 const presImgCache=new Map();
 function presLoadImg(url){
@@ -4863,7 +4868,7 @@ function presPaymentTable(ctx,{payment,lang,x,y,w,half=false,tag=null}){
       ctx.fillStyle=PRES_Y.head;ctx.font=`800 32px ${PRES_SANS}`;ctx.textAlign="right";ctx.fillText(usd(payment.full_reno),x+w-30,y+38);ctx.textAlign="left";y+=86;}}
   return y;
 }
-async function presNbPage(pages,{pal,agencyName,lang,index,total,label,title,payment,flatPlan,layout,renoTag=false,tag=null}){
+async function presNbPage(pages,{pal,agencyName,lang,index,total,label,title,payment,flatPlan,layout,renoTag=false,tag=null,premise=false,floorView=false}){
   await presEnsureFonts();
   const L=(ru,uk)=>lang==="uk"?uk:ru;
   const {c,ctx}=presCanvas(pal.paper);
@@ -4876,18 +4881,19 @@ async function presNbPage(pages,{pal,agencyName,lang,index,total,label,title,pay
     const planH=Math.max(420,Math.min(900,PRES_H-150-y-tableH-30));
     ctx.save();ctx.shadowColor="rgba(0,0,0,.08)";ctx.shadowBlur=30;ctx.shadowOffsetY=8;ctx.fillStyle="#FFFFFF";presRound(ctx,PRES_M,y,PRES_IN,planH,28);ctx.fill();ctx.restore();
     ctx.strokeStyle=pal.line;ctx.lineWidth=2;presRound(ctx,PRES_M,y,PRES_IN,planH,28);ctx.stroke();
-    ctx.fillStyle=pal.accentInk;ctx.font=`800 17px ${PRES_SANS}`;presSpaced(ctx,L("ПЛАНИРОВКА КВАРТИРЫ","ПЛАНУВАННЯ КВАРТИРИ"),PRES_M+30,y+44,2);
+    ctx.fillStyle=pal.accentInk;ctx.font=`800 17px ${PRES_SANS}`;presSpaced(ctx,floorView?L("РАСПОЛОЖЕНИЕ НА ЭТАЖЕ","РОЗТАШУВАННЯ НА ПОВЕРСІ"):premise?L("ПЛАНИРОВКА ПОМЕЩЕНИЯ","ПЛАНУВАННЯ ПРИМІЩЕННЯ"):L("ПЛАНИРОВКА КВАРТИРЫ","ПЛАНУВАННЯ КВАРТИРИ"),PRES_M+30,y+44,2);
     let ok=false;
     if(flatPlan){
-      const insetW=flatPlan?Math.min(300,PRES_IN*.28):0;
+      const insetW=flatPlan&&!premise?Math.min(300,PRES_IN*.28):0;
+      if(floorView) ok=await presFlatPlan(ctx,flatPlan,PRES_M+30,y+64,PRES_IN-60,planH-94,"floor");
       // отдельный чёткий план квартиры (flatPlan.hq) — вместо выреза из мелкого плана этажа; рамка жёлтая, как в онлайн-подборке
-      if(flatPlan.hq){const fx=PRES_M+30,fy=y+64,fw=PRES_IN-60-insetW-20,fh=planH-94;ok=await drawRemoteImage(ctx,flatPlan.hq,fx+8,fy+8,fw-16,fh-16,"contain");
+      if(!ok&&flatPlan.hq){const fx=PRES_M+30,fy=y+64,fw=PRES_IN-60-insetW-20,fh=planH-94;ok=await drawRemoteImage(ctx,flatPlan.hq,fx+8,fy+8,fw-16,fh-16,"contain");
         if(ok){ctx.strokeStyle="#F5C518";ctx.lineWidth=8;presRound(ctx,fx,fy,fw,fh,10);ctx.stroke();}}
       // плана квартиры нет (floor_only) — не вырезаем квартиру из плана этажа: показываем этаж целиком с выделенной квартирой
       if(!ok&&flatPlan.floor_only){ok=await presFlatPlan(ctx,flatPlan,PRES_M+30,y+64,PRES_IN-60,planH-94,"floor");}
       if(!ok) ok=await presFlatPlan(ctx,flatPlan,PRES_M+30,y+64,PRES_IN-60-insetW-20,planH-94,"flat");
       // миниатюра этажа с выделенной квартирой
-      if(!flatPlan.floor_only||flatPlan.hq){const ix=PRES_M+PRES_IN-30-insetW, iy=y+planH-30-insetW;
+      if(!premise&&!floorView&&(!flatPlan.floor_only||flatPlan.hq)){const ix=PRES_M+PRES_IN-30-insetW, iy=y+planH-30-insetW;
       ctx.fillStyle=pal.soft;presRound(ctx,ix-10,iy-44,insetW+20,insetW+54,20);ctx.fill();
       ctx.fillStyle=pal.muted;ctx.font=`800 14px ${PRES_SANS}`;presSpaced(ctx,L("НА ЭТАЖЕ","НА ПОВЕРСІ"),ix+4,iy-16,1.6);
       await presFlatPlan(ctx,flatPlan,ix,iy,insetW,insetW,"floor");}

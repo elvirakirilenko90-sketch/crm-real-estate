@@ -133,7 +133,9 @@ function PaymentView({ p }) {
 // Квартира, вырезанная из плана этажа по контуру (как на сайте застройщика), и та же квартира на плане этажа.
 // p.hq — отдельный чёткий план квартиры (например, Одеські Традиції): тогда во вкладке «Квартира» показывается он,
 // в жёлтой рамке, а не вырез из (мелкого) плана этажа.
-export function FlatPlan({ p }) {
+export function FlatPlan({ p, premise = false }) {
+  // комерція: «Приміщення» замість «Квартира»
+  const K = premise ? { one: "Приміщення", plan: "Планування приміщення", on: "Приміщення на плані поверху" } : { one: "Квартира", plan: "Планування квартири", on: "Квартира на плані поверху" };
   const [view0, setView] = useState("flat");
   if (!p?.img || !p.d || !Array.isArray(p.box)) return null;
   // плану квартири немає (floor_only) — не вирізаємо квартиру з плану поверху: лише поверх із виділеною квартирою
@@ -144,22 +146,22 @@ export function FlatPlan({ p }) {
   return <section style={{ margin: "4px 0 16px" }}>
     <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "0 0 10px" }}>
       <span style={{ width: 34, height: 34, borderRadius: 12, background: "#111", color: Y.head, display: "grid", placeItems: "center", fontSize: 17 }}>📐</span>
-      <b style={{ fontSize: 19, flex: 1 }}>{only ? "Розташування на поверсі" : "Планування квартири"}</b>
+      <b style={{ fontSize: 19, flex: 1 }}>{only ? "Розташування на поверсі" : K.plan}</b>
     </div>
     {!only && <div style={{ display: "flex", gap: 4, padding: 4, borderRadius: 999, background: "#f4f4f5", marginBottom: 10 }}>
-      <button type="button" style={tab(view === "flat")} onClick={() => setView("flat")}>Квартира</button>
+      <button type="button" style={tab(view === "flat")} onClick={() => setView("flat")}>{K.one}</button>
       <button type="button" style={tab(view === "floor")} onClick={() => setView("floor")}>Розташування на поверсі</button>
     </div>}
     <div style={{ borderRadius: 20, background: "#fff", border: "1px solid #e4e4e7", padding: 10, boxShadow: "0 10px 30px rgba(0,0,0,.06)" }}>
       {view === "flat" && p.hq
-        ? <img src={p.hq} alt="Планування квартири" loading="lazy" style={{ width: "100%", height: "auto", maxHeight: "70vh", objectFit: "contain", display: "block", boxSizing: "border-box", border: `5px solid ${Y.head}`, borderRadius: 6, background: "#fff" }} />
+        ? <img src={p.hq} alt={K.plan} loading="lazy" style={{ width: "100%", height: "auto", maxHeight: "70vh", objectFit: "contain", display: "block", boxSizing: "border-box", border: `5px solid ${Y.head}`, borderRadius: 6, background: "#fff" }} />
         : view === "flat"
-        ? <svg viewBox={`${bx - pad} ${by - pad} ${bw + pad * 2} ${bh + pad * 2}`} style={{ width: "100%", height: "auto", maxHeight: "70vh", display: "block" }} role="img" aria-label="Планування квартири">
+        ? <svg viewBox={`${bx - pad} ${by - pad} ${bw + pad * 2} ${bh + pad * 2}`} style={{ width: "100%", height: "auto", maxHeight: "70vh", display: "block" }} role="img" aria-label={K.plan}>
             <defs><clipPath id={id}><path d={p.d} /></clipPath></defs>
             <image href={p.img} x="0" y="0" width={W} height={H} clipPath={`url(#${id})`} preserveAspectRatio="none" />
             <path d={p.d} fill="none" stroke={Y.head} strokeWidth={Math.max(bw, bh) * .012} strokeLinejoin="round" />
           </svg>
-        : <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: "auto", display: "block" }} role="img" aria-label="Квартира на плані поверху">
+        : <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: "auto", display: "block" }} role="img" aria-label={K.on}>
             <image href={p.img} x="0" y="0" width={W} height={H} preserveAspectRatio="none" />
             <path d={p.d} fill="rgba(245,197,24,.38)" stroke={Y.head} strokeWidth={W * .006} strokeLinejoin="round" />
           </svg>}
@@ -183,7 +185,7 @@ function Item({ x, token, onSeen, index, total, onNav, preview = false }) {
       {specs.length > 0 && <div className="psSpecs">{specs.map(([k, v]) => <div key={k}><small>{k}</small><b>{v}</b></div>)}</div>}
       {x.comment && <div className="psNote">💬 <b>Коментар менеджера:</b> {x.comment}</div>}
       {x.payment && <PaymentTable p={x.payment} />}
-      {x.flat_plan && <FlatPlan p={x.flat_plan} />}
+      {x.flat_plan && <FlatPlan p={x.flat_plan} premise={/приміщ|помещ|офіс|офис|комерц|коммерц/i.test(String(x.property_type || ""))} />}
       {Array.isArray(x.advantages) && x.advantages.length > 0 && <div className="psAdv">{x.advantages.map((a, i) => <span key={i}>✓ {a}</span>)}</div>}
       {x.description && <div style={{ marginBottom: 14 }}><h4 className="psH">Опис</h4><p style={{ whiteSpace: "pre-line", lineHeight: 1.6, margin: "6px 0 0", color: "#27272a" }}>{x.description}</p></div>}
       {x.layout && <div style={{ marginBottom: 14 }}><h4 className="psH">Планування</h4><img src={x.layout} alt="Планування" loading="lazy" style={{ width: "100%", borderRadius: 18, marginTop: 6, background: "#fff", border: "1px solid #e4e4e7" }} /></div>}
