@@ -53,13 +53,15 @@ function payOf(p: any) {
   const rows = (Array.isArray(p.rows) ? p.rows : []).slice(0, 6).map((r: any) => {
     const row: Record<string, unknown> = { pct: n0(r?.pct), first: n0(r?.first), disc: n0(r?.disc), disc_pct: n0(r?.disc_pct), months: n0(r?.months), monthly: n0(r?.monthly), total: n0(r?.total), rate: n0(r?.rate),
       until: /^\d{4}-\d{2}(-\d{2})?$/.test(String(r?.until || "")) ? r.until : null };
+    if (n0(r?.reno) != null && n0(r?.reno)! > 0) row.reno = n0(r?.reno);
     const h = halfOf(r?.half); if (h) row.half = h;
     // % на остаток, платёж уменьшается (plan.scheme = "diff") — для полного графика платежей
     if (r?.diff === true && n0(r?.rest) != null) Object.assign(row, { diff: true, monthly_last: n0(r?.monthly_last), interest: n0(r?.interest), rest: n0(r?.rest) });
     return row;
   });
-  const out = { full: n0(p.full), full_disc: n0(p.full_disc), rows };
-  return out.full != null || rows.length ? out : null;
+  const out: Record<string, unknown> = { full: n0(p.full), full_disc: n0(p.full_disc), rows };
+  if (n0(p.full_reno) != null) out.full_reno = n0(p.full_reno);
+  return out.full != null || rows.length ? out : null; // ремонт (row.reno, full_reno) — v13
 }
 // Планировка квартиры: план этажа (только из хранилища CRM) + контур квартиры
 function flatPlanOf(p: any) {

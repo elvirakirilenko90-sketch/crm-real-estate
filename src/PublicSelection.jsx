@@ -15,7 +15,7 @@ const digits = p => String(p || "").replace(/[^\d+]/g, "");
 const Y = { head: "#F5C518", ink: "#1a1405", row: "#FFF7D1", row2: "#FFFBEA", line: "#EED37A", deep: "#7A5A00" };
 const usd = v => v == null ? "—" : `$${Math.round(Number(v)).toLocaleString("uk-UA")}`;
 const termOf = r => r.until ? `до ${r.until.slice(5, 7)}.${r.until.slice(0, 4)}` : r.months ? `${r.months} міс.` : "—";
-const varName = r => [r.pct ? `ПВ ${r.pct}%` : null, r.months || r.until ? termOf(r) : null, r.rate ? `${r.rate}% річних` : null].filter(Boolean).join(" · ") || "Розстрочка";
+const varName = r => [r.reno ? "З ремонтом" : null, r.pct ? `ПВ ${r.pct}%` : null, r.months || r.until ? termOf(r) : null, r.rate ? `${r.rate}% річних` : null].filter(Boolean).join(" · ") || "Розстрочка";
 
 // Альтернатива «50% платежу» (row.half, считает сервер): до здачі — половина щомісячного платежу,
 // решта тіла — після здачі за after_months міс. під after_rate% річних на залишок, що зменшується (ануїтет).
@@ -64,7 +64,7 @@ export function PaymentTable({ p }) {
       {r.disc ? <span style={{ ...small, color: "#0F7B3F" }}>знижка {r.disc_pct ? `${r.disc_pct}% ` : ""}−{usd(r.disc)}</span> : null}</>],
     ["Щомісячний платіж", r => r.monthly != null ? <><span style={big}>{usd(r.monthly)}{r.diff ? ` → ${usd(r.monthly_last)}` : ""}</span><span style={small}>× {r.months} міс.{r.diff ? " · платіж зменшується" : ""}</span></> : <span style={big}>—</span>],
     ["Термін розстрочки", r => <span style={{ ...big, fontSize: Math.min(big.fontSize, 18), whiteSpace: "normal" }}>{termOf(r)}</span>],
-    ["Загальна вартість", r => <><span style={big}>{usd(r.total)}</span>{r.diff ? <span style={small}>у т.ч. відсотки {usd(r.interest)}</span> : null}</>],
+    ["Загальна вартість", r => <><span style={big}>{usd(r.total)}</span>{r.diff ? <span style={small}>у т.ч. відсотки {usd(r.interest)}</span> : r.reno ? <span style={small}>у т.ч. ремонт {usd(r.reno)}</span> : null}</>],
   ];
   return <section className="payBox" style={{ margin: "4px 0 16px" }}>
     <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "0 0 10px" }}>
@@ -106,6 +106,9 @@ export function PaymentTable({ p }) {
     {p.full != null && <div style={{ marginTop: 10, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "14px 16px", borderRadius: 16, background: "#111", color: "#fff" }}>
       <span style={{ fontWeight: 800 }}>Повна оплата 100%{p.full_disc ? <span style={{ display: "block", color: Y.head, fontSize: 12 }}>знижка {p.full_disc}%</span> : null}</span>
       <b style={{ fontSize: 22, color: Y.head, fontVariantNumeric: "tabular-nums" }}>{usd(p.full)}</b></div>}
+    {p.full_reno != null && <div style={{ marginTop: 6, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "12px 16px", borderRadius: 16, background: "#111", color: "#fff" }}>
+      <span style={{ fontWeight: 800 }}>100% з ремонтом</span>
+      <b style={{ fontSize: 20, color: Y.head, fontVariantNumeric: "tabular-nums" }}>{usd(p.full_reno)}</b></div>}
   </section>;
 }
 
