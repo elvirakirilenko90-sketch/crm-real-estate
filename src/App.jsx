@@ -9676,7 +9676,7 @@ function nbCalcUnit(u, plan, v, pct, months){
   const first = apt * p / 100 + reno;
   // скидка на ПВ может быть акцией до даты (plan.first_disc_until) — после неё не применяется; только на часть ПВ за квартиру
   const fd = nbFirstDisc(plan);
-  const disc = fd.pct && p >= fd.from ? apt * p / 100 * fd.pct / 100 : 0;
+  const disc = !vv.no_first_disc && fd.pct && p >= fd.from ? apt * p / 100 * fd.pct / 100 : 0;
   const rest = price - first; const r = (Number(vv.annual_rate) || 0) / 1200;
   // plan.scheme = "diff": тело долга равными частями, % годовых — на остаток, платёж каждый месяц уменьшается
   const diff = plan?.scheme === "diff" && r > 0 && m > 0 && rest > 0;
@@ -9793,7 +9793,7 @@ function nbDiscOffer(u, meta, v){
     const c = nbCalcUnit(u, plan, cv, Number(t[0])), c0 = nbCalcUnit(u, plan, {...cv, disc_tiers:[]}, Number(t[0]));
     return c && c0 ? {...c, disc:c0.price - c.price, disc_pct:Number(t[1]), from:Number(t[0]), tiers:cv.disc_tiers} : null; }
   if(!from || !pct) return null;
-  if(nbFullOnly(u)) return null;
+  if(nbFullOnly(u) || cv.no_first_disc) return null;
   const cur = nbVariantFor(v || {}, u, meta) || {}; if(Number(cur.first_pct) >= from) return null;
   const q = nbUnitQueue(u, meta); const vs = nbPlanVariants(meta).filter(x => nbVarFits(x, q));
   const base = vs.find(x => Number(x.first_pct) === from && Number(x.months) === Number(cur.months)) || {...cur, first_pct:from};
@@ -9979,7 +9979,7 @@ function NbPlanModal({s, lang, onClose, onSaved}){
   const cleanPlan = () => ({variants:variants.map(v => Object.fromEntries(Object.entries({first_pct:numOr(v.first_pct), months:v.until ? undefined : numOr(v.months), until:v.until || undefined,
       markup_m2:numOr(v.markup_m2), markup_pct:numOr(v.markup_pct), annual_rate:numOr(v.annual_rate), queue:v.queue || undefined,
       // поля, которые в этом окне не редактируются (подпись сегмента, скидка варианта, ступени скидки за ПВ) — сохраняем как были
-      queue_label:v.queue_label || undefined, reno:v.reno ? true : undefined, reno_m2:numOr(v.reno_m2), disc_pct:numOr(v.disc_pct), disc_tiers:Array.isArray(v.disc_tiers) && v.disc_tiers.length ? v.disc_tiers : undefined}).filter(([, x]) => x !== undefined && !Number.isNaN(x)))).filter(v => Object.keys(v).length),
+      queue_label:v.queue_label || undefined, reno:v.reno ? true : undefined, reno_m2:numOr(v.reno_m2), no_first_disc:v.no_first_disc ? true : undefined, disc_pct:numOr(v.disc_pct), disc_tiers:Array.isArray(v.disc_tiers) && v.disc_tiers.length ? v.disc_tiers : undefined}).filter(([, x]) => x !== undefined && !Number.isNaN(x)))).filter(v => Object.keys(v).length),
     client_text:clientText.trim() || undefined,
     default_idx:def, first_disc_from:numOr(extra.first_disc_from), first_disc_pct:numOr(extra.first_disc_pct), full_disc_pct:numOr(extra.full_disc_pct), note:extra.note.trim() || undefined,
     formulas:Object.fromEntries(Object.entries(formulas).map(([k, x]) => [k, String(x || "").trim()]).filter(([, x]) => x)),

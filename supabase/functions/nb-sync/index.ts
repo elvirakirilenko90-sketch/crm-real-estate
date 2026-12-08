@@ -1,3 +1,5 @@
+// v29 (08.12.2026): цвет статуса по легенде — с допуском на почти одинаковые оттенки (А10: проданные залиты 990000 вместо 980000);
+//   variant.no_first_disc — сегмент без скидки на ПВ.
 // v28 (07.12.2026 вечер): ручные картинки ЖК (manual) не стираются при обновлении материалов с Диска.
 // v27 (07.12.2026): формат pk_codes (Удобний: 3-23-1 без колонки подписей); цвета статусов ЖК (meta.status_colors).
 // Новобудови: еженедельное обновление наличия квартир и расчёт рассрочки по условиям каждого ЖК.
@@ -99,7 +101,11 @@ function colorTools(ws: any, sc?: any): { st: St; legend: Record<string, string>
   }
   const legend: Record<string, string> = {};
   for (const [k, v] of Object.entries(votes)) { if (v.free > v.busy * 2) legend[k] = "free"; else if (v.busy > v.free * 2) legend[k] = "busy"; }
-  const st: St = (r, c) => { if (!Object.keys(legend).length) return null; const col = fillOf(at(r, c)); return col && legend[col] ? legend[col] as any : null; };
+  // v29: почти тот же цвет = тот же статус (А10: «Продано» в легенде 980000, а часть проданных залита 990000 — на глаз не отличить)
+  const near = (col: string) => { if (legend[col]) return legend[col]; if (!/^[0-9A-F]{6}$/.test(col)) return null;
+    for (const k of Object.keys(legend)) { if (!/^[0-9A-F]{6}$/.test(k)) continue; let d = 0; for (let i = 0; i < 6; i += 2) d += Math.abs(parseInt(col.slice(i, i + 2), 16) - parseInt(k.slice(i, i + 2), 16)); if (d <= 24) return legend[k]; }
+    return null; };
+  const st: St = (r, c) => { if (!Object.keys(legend).length) return null; const col = fillOf(at(r, c)); const v = col ? near(col) : null; return v ? v as any : null; };
   return { st, legend };
 }
 // Итоговый статус квартиры: цвет по легенде главнее текста; свободной считаем только квартиру с ценой
@@ -398,7 +404,7 @@ function parseWorkbook(buf: Uint8Array, ctx: Ctx, info?: any[]): Unit[] {
 
 // ---------- расчёт рассрочки ----------
 // Условия ЖК: список вариантов (ПВ / срок / удорожание / % годовых) + общие скидки. Вариант по умолчанию — default_idx.
-type Variant = { first_pct?: number; months?: number; until?: string; markup_m2?: number; markup_pct?: number; annual_rate?: number; disc_pct?: number; queue?: string };
+type Variant = { first_pct?: number; months?: number; until?: string; markup_m2?: number; markup_pct?: number; annual_rate?: number; disc_pct?: number; queue?: string; no_first_disc?: boolean };
 type Plan = { variants?: Variant[]; default_idx?: number; scheme?: string; first_disc_from?: number; first_disc_pct?: number; full_disc_pct?: number; note?: string } & Variant;
 const variantsOf = (p: Plan): Variant[] => Array.isArray(p.variants) && p.variants.length ? p.variants : (p.first_pct != null || p.months || p.until ? [p] : []);
 function monthsUntil(d: string | undefined, now = new Date()): number | null {
@@ -414,7 +420,8 @@ function calc(u: Unit, p: Plan) {
   const pct = Number(v.first_pct) || 0;
   const months = monthsUntil(v.until) ?? (Number(v.months) || 0);
   const first = price * pct / 100;
-  const disc = p.first_disc_pct && pct >= (Number(p.first_disc_from) || 0) ? first * Number(p.first_disc_pct) / 100 : 0;
+  // v29: variant.no_first_disc — у сегмента нет скидки на ПВ (А10 секция 6: ПВ от 30%, 24 мес, скидка только при 100%)
+  const disc = !v.no_first_disc && p.first_disc_pct && pct >= (Number(p.first_disc_from) || 0) ? first * Number(p.first_disc_pct) / 100 : 0;
   const rest = price - first;
   const r = (Number(v.annual_rate) || 0) / 1200;
   // p.scheme = "diff": тело долга равными частями, % на остаток — платёж уменьшается; monthly = первый (самый большой) платёж
