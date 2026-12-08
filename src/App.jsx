@@ -10231,7 +10231,7 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
     try { if(navigator.share){ await navigator.share({text:lines}); return; } await navigator.clipboard.writeText(lines); setNote(tr(lang,"Текст скопирован — вставьте клиенту в Viber / Telegram / WhatsApp")); setTimeout(() => setNote(""), 3000); } catch {}
   };
   return <div className="card nbCalc" style={{border:"1.5px solid #F5C518", marginBottom:12}}>
-    <button className="nbHelpHead" onClick={() => setOpen(!open)}>🏠 <b>{tr(lang,"Наличие и рассрочка")}</b> · {units.filter(u => (u.property_type || "apartment") === "apartment").length || units.length} {tr(lang,"свободных")}{updated ? ` · ${tr(lang,"обновлено")} ${updated}` : ""} <i>{open ? "▴" : "▾"}</i></button>
+    <button className="nbHelpHead" onClick={() => setOpen(!open)}>🏠 <b>{tr(lang,"Наличие и рассрочка")}</b> · {units.filter(u => (u.property_type || "apartment") === (onlyType || "apartment")).length || units.length} {tr(lang,"свободных")}{updated ? ` · ${tr(lang,"обновлено")} ${updated}` : ""} <i>{open ? "▴" : "▾"}</i></button>
     {fresh?.changed && <small className="muted" style={{display:"block", margin:"4px 2px"}}>🔄 {tr(lang,"Наличие и площади обновлены по шахматке с Диска")}</small>}
     {planJob && <small className={planJob.error ? "feedSrcErr" : "muted"} style={{display:"block", margin:"4px 2px"}}>🗂 {planJob.error ? `${tr(lang,"Планировки с Диска")}: ${planJob.error}`
       : planJob.total != null && planJob.done == null ? `${tr(lang,"Обновляю планировки квартир с Диска")}: ${planJob.i + 1} / ${planJob.total}`
@@ -10261,7 +10261,7 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
       {variants.length === 1 && <small className="muted">{tr(lang,"Условия")}: {nbVariantLabel(v, lang)}</small>}
       {!variants.length && <small className="muted">{tr(lang,"Администратор ещё не задал условия рассрочки — показаны цены без расчёта")}</small>}
       <div className="nbCalcVars">
-        <label><small>{tr(lang,"Комнат")}</small><select className="input" value={f.rooms} onChange={e => setF({...f, rooms:e.target.value})}><option value="">{tr(lang,"Все")}</option>{roomsList.map(([r, n]) => <option key={r} value={String(r)} disabled={!n}>{r === 0 ? tr(lang,"Студия") : r === 4 ? "4+" : r} ({n})</option>)}</select></label>
+        {!onlyType && <label><small>{tr(lang,"Комнат")}</small><select className="input" value={f.rooms} onChange={e => setF({...f, rooms:e.target.value})}><option value="">{tr(lang,"Все")}</option>{roomsList.map(([r, n]) => <option key={r} value={String(r)} disabled={!n}>{r === 0 ? tr(lang,"Студия") : r === 4 ? "4+" : r} ({n})</option>)}</select></label>}
         <label><small>{tr(lang,"Площадь")}</small><select className="input" value={f.area} onChange={e => setF({...f, area:e.target.value})}><option value="">{tr(lang,"Любая")}</option>{areaList.map(([i, label, n]) => <option key={i} value={String(i)}>{label} ({n})</option>)}</select></label>
         <label><small>{tr(lang,"Бюджет до, $")}</small><input className="input" inputMode="numeric" value={f.budget} onChange={e => setF({...f, budget:e.target.value.replace(/\D/g,"")})} placeholder={v.first_pct ? tr(lang,"первый взнос") : tr(lang,"цена")}/></label>
         <label><small>{tr(lang,"Платёж в месяц до, $")}</small><input className="input" inputMode="numeric" value={f.monthly} onChange={e => setF({...f, monthly:e.target.value.replace(/\D/g,"")})}/></label>
@@ -10337,7 +10337,7 @@ Object.assign(uiCalendar.uk, {"Любая":"Будь-яка", "Рассрочк�
   "Сохранить и пересчитать":"Зберегти і перерахувати", "Обновить наличие сейчас":"Оновити наявність зараз", "Последние обновления":"Останні оновлення", "Сохранено, рассрочка пересчитана":"Збережено, розстрочку перераховано", "Обновлено":"Оновлено",
   "Наличие и рассрочка":"Наявність і розстрочка", "свободных":"вільних", "новых":"нових", "продано":"продано", "цен изменилось":"цін змінилося", "цен":"цін", "обновлено":"оновлено", "Условия":"Умови", "Условия рассрочки ещё не заданы — впишите ПВ и срок, CRM посчитает":"Умови розстрочки ще не задані — впишіть ПВ і термін, CRM порахує",
   "Бюджет до, $":"Бюджет до, $", "первый взнос":"перший внесок", "Платёж в месяц до, $":"Платіж на місяць до, $", "Этаж от – до":"Поверх від – до", "Меньше платёж":"Менший платіж", "По площади":"За площею", "Тип":"Тип", "Квартиры":"Квартири", "Коммерция":"Комерція",
-  "Коммерческая":"Комерція", "Коммерческая недвижимость":"Комерційна нерухомість", "Коммерция в новостройках":"Комерція в новобудовах", "Вторичная коммерция":"Вторинка",
+  "Коммерческая":"Комерція", "от":"від", "Коммерческая недвижимость":"Комерційна нерухомість", "Коммерция в новостройках":"Комерція в новобудовах", "Вторичная коммерция":"Вторинка",
   "В шахматках ЖК сейчас нет свободных коммерческих помещений.":"У шахматках ЖК зараз немає вільних комерційних приміщень.",
   "С ремонтом":"З ремонтом", "Ремонт":"Ремонт", "Можно с ремонтом":"Можна з ремонтом", "Ремонт от застройщика":"Ремонт від забудовника",
   "новая":"нова", "Цена":"Ціна", "В рассрочку":"У розстрочку", "В месяц":"На місяць", "Отправить клиенту":"Надіслати клієнту", "Показать ещё":"Показати ще", "секция":"секція", "студия":"студія", "Студия":"Студія", "далее":"далі", "итого":"разом", "При 100% оплате":"При 100% оплаті",
