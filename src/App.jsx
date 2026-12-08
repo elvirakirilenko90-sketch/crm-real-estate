@@ -1050,19 +1050,19 @@ function LoginScreen({onLogin}) {
 
 function Sidebar({page,setPage,role,lang}) {
   const canSeeHelp = role === "Администратор директор" || role === "Администратор тех отдел";
-  const items = [["home","Главная","⌂"],["feed","Лента","▤"],["clients","Канбан и клиенты","👥"],["calendar","Календарь","📅"],["properties","Вторичка","🏢"],["newbuilds","Новобудови","🏗"],["deals","Сделки","💼"],["analytics","Статистика/Отчетность","📊"],["tools","Аналитика","⌁"],...(canSeeHelp ? [["inbox","Нераспределённые лиды","📥"],["help","Помощь менеджерам","🔔"]] : []),...(role === "Администратор тех отдел" ? [["access","Доступы","🔐"]] : []),["more","Ещё","☰"]];
+  const items = [["home","Главная","⌂"],["feed","Лента","▤"],["clients","Канбан и клиенты","👥"],["calendar","Календарь","📅"],["properties","Вторичка","🏢"],["newbuilds","Новобудови","🏗"],["commerce","Коммерческая","🏬"],["deals","Сделки","💼"],["analytics","Статистика/Отчетность","📊"],["tools","Аналитика","⌁"],...(canSeeHelp ? [["inbox","Нераспределённые лиды","📥"],["help","Помощь менеджерам","🔔"]] : []),...(role === "Администратор тех отдел" ? [["access","Доступы","🔐"]] : []),["more","Ещё","☰"]];
   return <aside className="sidebar"><div className="logo"><div>♛</div><section><b>CRM Real Estate</b><span>Premium SaaS</span></section></div><div className="roleBox">{role}</div>{items.map(([id,label,icon])=><button key={id} onClick={()=>setPage(id)} className={cn("sideBtn", page===id && "active")}><span>{icon}</span>{tr(lang,label)}</button>)}</aside>;
 }
 
 function Top({page,setPage,agencyName,lang,agencyId}) {
-  const titles = {home:"Главная",feed:"Лента новостей",clients:"Клиенты",calendar:"Календарь",properties:"Вторичка",deals:"Сделки",analytics:"Статистика/Отчетность",tools:"Аналитика",newbuilds:"Новобудови",help:"Помощь менеджерам",inbox:"Нераспределённые лиды",access:"Доступы",more:"Еще"};
+  const titles = {home:"Главная",feed:"Лента новостей",clients:"Клиенты",calendar:"Календарь",properties:"Вторичка",deals:"Сделки",analytics:"Статистика/Отчетность",tools:"Аналитика",newbuilds:"Новобудови",commerce:"Коммерческая недвижимость",help:"Помощь менеджерам",inbox:"Нераспределённые лиды",access:"Доступы",more:"Еще"};
   const logo = typeof loadAgencyBrand === "function" ? loadAgencyBrand(agencyId).logo_url : "";
   return <div className="top"><div className="topLine"><div style={{minWidth:0}}><p>♛ {agencyName || "CRM Real Estate"}</p><h1>{tr(lang,titles[page])}</h1></div><button className="agencyTop" aria-label={tr(lang,"Ещё")} onClick={()=>setPage("more")}>{logo ? <img src={logo} alt="" style={{width:"100%",height:"100%",objectFit:"contain",borderRadius:12,background:"#fff"}}/> : String(agencyName || "CRM").trim().charAt(0).toUpperCase()}</button></div><div className="search">🔎 <input placeholder={tr(lang,"Поиск по CRM...")} /></div></div>;
 }
 
 function Bottom({page,setPage,lang,role}) {
   const isBoss = role === "Администратор директор" || role === "Администратор тех отдел";
-  const items = [["home","Главная","⌂"],["feed","Лента","▤"],["clients","Клиенты","👥"],...(isBoss ? [["inbox","Лиды","📥"]] : []),["calendar","Календарь","📅"],["properties","Объекты","🏢"],["newbuilds","Новобудови","🏗"],["deals","Сделки","💼"],["tools","Аналитика","📊"],["more","Ещё","☰"]];
+  const items = [["home","Главная","⌂"],["feed","Лента","▤"],["clients","Клиенты","👥"],...(isBoss ? [["inbox","Лиды","📥"]] : []),["calendar","Календарь","📅"],["properties","Объекты","🏢"],["newbuilds","Новобудови","🏗"],["commerce","Коммерческая","🏬"],["deals","Сделки","💼"],["tools","Аналитика","📊"],["more","Ещё","☰"]];
   return <nav className="bottom">{items.map(([id,label,icon])=><button key={id} className={page===id ? "active" : ""} onClick={()=>setPage(id)}><span>{icon}</span>{tr(lang,label)}</button>)}</nav>;
 }
 
@@ -5027,8 +5027,8 @@ function addSelectionComparisonPages(pages,{items,themeId,visualId,lang,agencyNa
   });
 }
 
-function Properties({properties,setProperties,onOpen,users,currentProfile,lang,agencyName,theme,leads,recordActivity}) {
-  const [type,setType] = useState("Все");
+function Properties({properties,setProperties,onOpen,users,currentProfile,lang,agencyName,theme,leads,recordActivity,fixedType=null}) {
+  const [type0,setType] = useState("Все"); const type = fixedType || type0;
   const [district,setDistrict] = useState("Все");
   const [favorites,setFavorites] = useStorage("property_favorites",[]);
   const [selected,setSelected] = useState([]);
@@ -5057,7 +5057,7 @@ function Properties({properties,setProperties,onOpen,users,currentProfile,lang,a
       property_manager_email: currentProfile?.email || "",
       property_manager_phone: currentProfile?.phone || "",
       created_by_email: currentProfile?.email || "",
-      type: types[0], district: districts[0], status: "Актуален", price: "", area: "", floor: "",
+      type: fixedType || types[0], district: districts[0], status: "Актуален", price: "", area: "", floor: "",
       owner: "", ownerPhone: "+380", description: "", media: [], history: [],
       ownership_right:false, assignment:false, government_programs:false, created_at:new Date().toISOString()
     };
@@ -5132,7 +5132,7 @@ function Properties({properties,setProperties,onOpen,users,currentProfile,lang,a
       </div>
     </div>}
 
-    <div className="chips">{["Все", ...types].map(t=><button key={t} className={cn("chip", type===t && "active")} onClick={()=>setType(t)}>{tr(lang,t)}</button>)}</div>
+    {!fixedType && <div className="chips">{["Все", ...types].map(t=><button key={t} className={cn("chip", type===t && "active")} onClick={()=>setType(t)}>{tr(lang,t)}</button>)}</div>}
     <div className="chips">{["Все", ...districts].map(d=><button key={d} className={cn("chip", district===d && "active")} onClick={()=>setDistrict(d)}>{tr(lang,d)}</button>)}</div>
 
     <div className="grid2 propsList">
@@ -10127,7 +10127,7 @@ function nbRoomsFill(units){
   });
 }
 const NB_AREA_RANGES = [[0,35,"до 35 м²"],[35,45,"35–45 м²"],[45,60,"45–60 м²"],[60,80,"60–80 м²"],[80,100,"80–100 м²"],[100,1e9,"от 100 м²"]];
-function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName}){
+function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName, onlyType=null}){
   const plan = source.meta?.plan || {};
   const variants = nbPanelVariants(source.meta);
   const [units,setUnits] = useState(null);
@@ -10136,7 +10136,7 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
   const [vi,setVi] = useState(() => { const k = prefer?.reno ? variants.findIndex(v => v.reno) : prefer && (prefer.first || prefer.term) ? variants.findIndex(v => nbVariantFits(v, prefer.first, prefer.term)) : -1;
     return k >= 0 ? k : plan.seg_chips ? 0 : Math.min(Number(plan.default_idx) || 0, Math.max(0, variants.length - 1)); });
   const pct = "", months = "";
-  const [f,setF] = useState({rooms:"", area:"", budget:"", monthly:"", floorMin:"", floorMax:"", type:"apartment", q:""});
+  const [f,setF] = useState({rooms:"", area:"", budget:"", monthly:"", floorMin:"", floorMax:"", type:onlyType || "apartment", q:""});
   const [sort,setSort] = useState("price");
   const [limit,setLimit] = useState(40);
   const [note,setNote] = useState("");
@@ -10189,7 +10189,7 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
   useEffect(() => { let alive = true;
     loadUnits().then(list => { if(!alive) return; setUnits(list);
       // ЖК только с офисами/коммерцией (БЦ) — сразу показываем всё, а не «Квартиры» (там было бы пусто)
-      if(list.length && !list.some(u => (u.property_type || "apartment") === "apartment")) setF(x => ({...x, type:""})); });
+      if(!onlyType && list.length && !list.some(u => (u.property_type || "apartment") === "apartment")) setF(x => ({...x, type:""})); });
     syncFresh().then(async r => { if(!alive) return; setFresh({changed:!!r.changed});
       if(r.changed){ const list = await loadUnits(); if(alive) setUnits(list); } });
     return () => { alive = false; }; }, [source.id]);
@@ -10267,7 +10267,7 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
         <label><small>{tr(lang,"Платёж в месяц до, $")}</small><input className="input" inputMode="numeric" value={f.monthly} onChange={e => setF({...f, monthly:e.target.value.replace(/\D/g,"")})}/></label>
         <label><small>{tr(lang,"Этаж от – до")}</small><span style={{display:"flex", gap:4}}><input className="input" inputMode="numeric" value={f.floorMin} onChange={e => setF({...f, floorMin:e.target.value.replace(/\D/g,"")})}/><input className="input" inputMode="numeric" value={f.floorMax} onChange={e => setF({...f, floorMax:e.target.value.replace(/\D/g,"")})}/></span></label>
         <label><small>{tr(lang,"Сортировка")}</small><select className="input" value={sort} onChange={e => setSort(e.target.value)}><option value="price">{tr(lang,"Сначала дешевле")}</option><option value="monthly">{tr(lang,"Меньше платёж")}</option><option value="area">{tr(lang,"По площади")}</option></select></label>
-        {hasCommercial && <label><small>{tr(lang,"Тип")}</small><select className="input" value={f.type} onChange={e => setF({...f, type:e.target.value})}><option value="apartment">{tr(lang,"Квартиры")}</option><option value="commercial">{tr(lang,"Коммерция")}</option><option value="">{tr(lang,"Все")}</option></select></label>}
+        {hasCommercial && !onlyType && <label><small>{tr(lang,"Тип")}</small><select className="input" value={f.type} onChange={e => setF({...f, type:e.target.value})}><option value="apartment">{tr(lang,"Квартиры")}</option><option value="commercial">{tr(lang,"Коммерция")}</option><option value="">{tr(lang,"Все")}</option></select></label>}
         <label><small>{tr(lang,"Поиск")}</small><input className="input" value={f.q} onChange={e => setF({...f, q:e.target.value})} placeholder="№, секция"/></label>
       </div>
       <small className="muted">{tr(lang,"Найдено")}: {rows.length} {tr(lang,"из")} {units.length}</small>
@@ -10337,6 +10337,8 @@ Object.assign(uiCalendar.uk, {"Любая":"Будь-яка", "Рассрочк�
   "Сохранить и пересчитать":"Зберегти і перерахувати", "Обновить наличие сейчас":"Оновити наявність зараз", "Последние обновления":"Останні оновлення", "Сохранено, рассрочка пересчитана":"Збережено, розстрочку перераховано", "Обновлено":"Оновлено",
   "Наличие и рассрочка":"Наявність і розстрочка", "свободных":"вільних", "новых":"нових", "продано":"продано", "цен изменилось":"цін змінилося", "цен":"цін", "обновлено":"оновлено", "Условия":"Умови", "Условия рассрочки ещё не заданы — впишите ПВ и срок, CRM посчитает":"Умови розстрочки ще не задані — впишіть ПВ і термін, CRM порахує",
   "Бюджет до, $":"Бюджет до, $", "первый взнос":"перший внесок", "Платёж в месяц до, $":"Платіж на місяць до, $", "Этаж от – до":"Поверх від – до", "Меньше платёж":"Менший платіж", "По площади":"За площею", "Тип":"Тип", "Квартиры":"Квартири", "Коммерция":"Комерція",
+  "Коммерческая":"Комерція", "Коммерческая недвижимость":"Комерційна нерухомість", "Коммерция в новостройках":"Комерція в новобудовах", "Вторичная коммерция":"Вторинка",
+  "В шахматках ЖК сейчас нет свободных коммерческих помещений.":"У шахматках ЖК зараз немає вільних комерційних приміщень.",
   "С ремонтом":"З ремонтом", "Ремонт":"Ремонт", "Можно с ремонтом":"Можна з ремонтом", "Ремонт от застройщика":"Ремонт від забудовника",
   "новая":"нова", "Цена":"Ціна", "В рассрочку":"У розстрочку", "В месяц":"На місяць", "Отправить клиенту":"Надіслати клієнту", "Показать ещё":"Показати ще", "секция":"секція", "студия":"студія", "Студия":"Студія", "далее":"далі", "итого":"разом", "При 100% оплате":"При 100% оплаті",
   "годовых":"річних", "годовых на остаток, платёж уменьшается":"річних на залишок, платіж зменшується", "до":"до", "Без условий":"Без умов", "по дате":"за датою", "Рассрочка от, мес":"Розстрочка від, міс", "Первый взнос до, %":"Перший внесок до, %", "Например: удорожание считается от цены м² в шахматке; акции не суммируются":"Наприклад: подорожчання рахується від ціни м² у шахматці; акції не сумуються"});
@@ -10649,6 +10651,46 @@ function NbPriceTable({source, file, config, crumbs, lang, call, onClose}){
         <Button variant="soft" onClick={() => share(r)}>📤 {tr(lang,"Отправить клиенту")}</Button>
       </div>)}</div>
       {list.length > 300 && <p className="muted">{tr(lang,"Показаны первые 300 — уточните фильтры.")}</p>}
+    </>}
+  </div>;
+}
+
+// Раздел «Коммерческая недвижимость»: две вкладки, как ветки в Новобудовах.
+// «Вторичка» — объекты вторички с типом «Коммерция» (тот же список и карточки, что в разделе «Вторичка»; новые объекты — сразу с этим типом).
+// «Коммерция в новостройках» — ЖК, где в шахматках есть коммерческие помещения (nb_units.property_type = commercial):
+// наличие, рассрочка и презентация — тот же калькулятор ЖК, только коммерческие помещения. Данные не копируются.
+function CommerceHub({currentProfile, role, lang, agencyName="", secondary}){
+  const isAdmin = role === "Администратор директор" || role === "Администратор тех отдел";
+  const [tab,setTab] = useStorage("com_tab","secondary");
+  const [list,setList] = useState(null); const [err,setErr] = useState(""); const [open,setOpen] = useState(null);
+  useEffect(() => { if(tab !== "newbuild" || list) return; let alive = true;
+    (async () => {
+      const [{data:r, error}, {data:us}] = await Promise.all([supabase.functions.invoke("nb-sources", {body:{action:"list"}}),
+        supabase.from("nb_units").select("nb_source_id,area,total_price").eq("property_type", "commercial").eq("status", "free").limit(5000)]);
+      if(!alive) return; if(error || !r?.ok){ setErr(error?.message || r?.error || tr(lang,"Не удалось загрузить")); setList([]); return; }
+      const by = new Map(); (us || []).forEach(u => { const x = by.get(u.nb_source_id) || {n:0, min:null, amin:null, amax:null}; x.n++;
+        const p = Number(u.total_price), a = Number(u.area); if(p && (x.min == null || p < x.min)) x.min = p; if(a){ x.amin = x.amin == null ? a : Math.min(x.amin, a); x.amax = x.amax == null ? a : Math.max(x.amax, a); } by.set(u.nb_source_id, x); });
+      setList((r.sources || []).filter(s => by.has(s.id)).map(s => ({s, ...by.get(s.id)})).sort((a, b) => b.n - a.n)); })();
+    return () => { alive = false; }; }, [tab]);
+  const tabBtn = (id, icon, label, n) => <button key={id} type="button" onClick={() => { setTab(id); setOpen(null); }} style={{minHeight:52, borderRadius:14, border:"1.5px solid #F5C518", background: tab === id ? "#F5C518" : "transparent", color: tab === id ? "#0B0B0C" : "inherit", font:"900 16px Inter,system-ui,sans-serif", cursor:"pointer"}}>{icon} {tr(lang,label)}{n != null ? <span style={{opacity:.7, fontWeight:800}}> · {n}</span> : null}</button>;
+  return <div className="screen nbHub">
+    <div className="card nbBranchBox" style={{display:"grid", gap:10, border:"1.5px solid #F5C518"}}>
+      <div style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:8}}>{tabBtn("secondary", "🔑", "Вторичная коммерция")}{tabBtn("newbuild", "🏗", "Коммерция в новостройках", list ? list.length : null)}</div>
+    </div>
+    {tab === "secondary" && secondary}
+    {tab === "newbuild" && !open && <>
+      {err && <div className="feedSrcCheck bad">⚠ {err}</div>}
+      {!list && <p className="muted">{tr(lang,"Загрузка…")}</p>}
+      {list && !list.length && !err && <p className="muted">{tr(lang,"В шахматках ЖК сейчас нет свободных коммерческих помещений.")}</p>}
+      {(list || []).map(({s, n, min, amin, amax}) => <button key={s.id} type="button" className="card" onClick={() => setOpen(s)} style={{display:"grid", gap:4, textAlign:"left", width:"100%", cursor:"pointer", color:"inherit", marginBottom:8}}>
+        <b>🏬 {s.title}</b>
+        <small className="muted">{[s.meta?.district, s.meta?.branch === "building" ? tr(lang,"Строящиеся") : s.meta?.branch === "done" ? tr(lang,"Сданные") : null].filter(Boolean).join(" · ")}</small>
+        <span>{n} {tr(lang,"свободных")}{amin != null ? ` · ${amin === amax ? amin : `${amin}–${amax}`} м²` : ""}{min != null ? ` · ${tr(lang,"от")} ${nbUsd(min)}` : ""}</span>
+      </button>)}
+    </>}
+    {tab === "newbuild" && open && <>
+      <div className="row" style={{gap:8, alignItems:"center", marginBottom:8}}><Button variant="soft" onClick={() => setOpen(null)}>‹ {tr(lang,"Назад")}</Button><b>🏬 {open.title}</b></div>
+      <NbUnitsPanel key={open.id} source={open} lang={lang} isAdmin={isAdmin} currentProfile={currentProfile} agencyName={agencyName} onlyType="commercial"/>
     </>}
   </div>;
 }
@@ -12577,6 +12619,8 @@ export default function App(){
         {page==="access"&&role==="Администратор тех отдел"&&<Access agencies={agencies} setAgencies={setAgencies} users={users} setUsers={setUsers}/>} 
         {/* Новобудови временно пустой раздел; компонент NewBuilds и данные ЖК сохранены, вернуть: <NewBuilds role={role} leads={visibleLeads} currentProfile={currentProfile}/> */}
         {page==="newbuilds"&&<NewBuildsHub currentProfile={currentProfile} role={role} lang={lang} agencyName={agencyName}/>}
+        {page==="commerce"&&<CommerceHub currentProfile={currentProfile} role={role} lang={lang} agencyName={agencyName}
+          secondary={<Properties fixedType="Коммерция" properties={properties} setProperties={setProperties} onOpen={setProperty} users={users} currentProfile={currentProfile} lang={lang} agencyName={agencyName} theme={theme} leads={visibleLeads} recordActivity={recordManagerActivity}/>}/>}
         {page==="more"&&<More onLeadsImported={()=>loadFromSupabase(currentProfile)} onOpenLead={openLeadById} role={role} setRole={setRole} setPage={setPage} theme={theme} setTheme={setTheme} lang={lang} setLang={setLang} leads={leads} setLeads={setLeads} users={users} currentProfile={currentProfile} onLogout={signOut} agencyName={agencyName}/>} 
         <Bottom page={page} setPage={setPage} lang={lang} role={role}/>
         {currentProfile?.email&&<FirstTouchWatcher currentProfile={currentProfile} leads={leads} onOpenLead={openLeadById} lang={lang}/>}
