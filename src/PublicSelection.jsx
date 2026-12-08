@@ -5,6 +5,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { SUPABASE_URL, SUPABASE_KEY } from "./supabaseClient";
 import ListingCard from "./ListingCard.jsx";
+import { createPortal } from "react-dom";
+import STYLES_CSS from "./styles.css?inline";
 
 const API = `${SUPABASE_URL}/functions/v1/selection-public`;
 const call = (body) => fetch(API, { method: "POST", headers: { "content-type": "application/json", apikey: SUPABASE_KEY }, body: JSON.stringify(body) }).then(r => r.json());
@@ -203,12 +205,16 @@ function Item({ x, token, onSeen, index, total, onNav, preview = false }) {
 
 // Просмотр объекта «как увидит клиент» — для менеджера в CRM, без создания подборки и без статистики просмотров.
 // x — объект презентации (как в client_selection_items.public_data: photos, payment, flat_plan, layout…).
+// Рисуется в Shadow DOM: тема CRM (тёмная и т.п.) не влияет — вид ровно как на странице клиента (те же styles.css + PS_CSS).
 export function ClientPreview({ x, onClose, actions = null }) {
+  const [mount, setMount] = useState(null);
   useEffect(() => { const k = e => e.key === "Escape" && onClose?.(); window.addEventListener("keydown", k); const o = document.body.style.overflow; document.body.style.overflow = "hidden";
-    return () => { window.removeEventListener("keydown", k); document.body.style.overflow = o; }; }, []);
-  if (!x) return null;
-  return <div className="pubSel" style={{ position: "fixed", inset: 0, zIndex: 1000, overflowY: "auto", background: "#F6F4EF", color: "#141414", fontFamily: 'Manrope, "Segoe UI", Roboto, Arial, sans-serif' }}>
-    <style>{PS_CSS}</style>
+    const host = document.createElement("div"); host.style.cssText = "position:fixed;inset:0;z-index:1000"; document.body.appendChild(host);
+    const sh = host.attachShadow({ mode: "open" }); const m = document.createElement("div"); m.style.cssText = "position:absolute;inset:0"; sh.appendChild(m); setMount(m);
+    return () => { window.removeEventListener("keydown", k); document.body.style.overflow = o; host.remove(); }; }, []);
+  if (!x || !mount) return null;
+  return createPortal(<div className="pubSel" style={{ position: "absolute", inset: 0, overflowY: "auto", background: "#F6F4EF", color: "#141414", fontFamily: 'Manrope, "Segoe UI", Roboto, Arial, sans-serif' }}>
+    <style>{STYLES_CSS.replace(/:root\b/g, ":host")}</style><style>{PS_CSS}</style>
     <div style={{ position: "sticky", top: 0, zIndex: 2, background: "#0E0E10", color: "#fff", borderBottom: "3px solid #F5C518" }}>
       <div className="psWrap" style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 54 }}>
         <b style={{ flex: 1, fontSize: 15 }}>👁 Так побачить клієнт</b>
@@ -219,7 +225,7 @@ export function ClientPreview({ x, onClose, actions = null }) {
       <Item x={x} index={0} total={1} preview onNav={() => {}} onSeen={() => {}} />
       {actions && <div style={{ display: "grid", gap: 8, marginTop: 14 }}>{actions}</div>}
     </main>
-  </div>;
+  </div>, mount);
 }
 
 // «Зв'язатися з менеджером» — только заполненные контакты назначенного менеджера

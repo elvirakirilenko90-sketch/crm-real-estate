@@ -3230,7 +3230,7 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
   const tsum = terms ? [terms.first && `${T("ПВ")} ${nbUsd(terms.first)}`, terms.monthly && `${nbUsd(terms.monthly)}/${T("мес")}`, terms.budget && `${T("бюджет")} ${nbUsd(terms.budget)}`,
     terms.district, terms.rooms != null && (terms.rooms === 0 ? T("студия") : `${terms.rooms} ${T("комн.")}`), terms.installment && T("рассрочка")].filter(Boolean).join(" · ") : "";
   return <div className="card" style={{padding:12, display:"grid", gap:8, border:"1.5px solid #F5C518"}}>
-    {look0 && createPortal(<ClientPreview x={look0} onClose={() => setLook(null)}/>, document.body)}
+    {look0 && <ClientPreview x={look0} onClose={() => setLook(null)}/>}
     <button className="row" style={{background:"none", border:0, padding:0, color:"inherit", textAlign:"left", cursor:"pointer"}} onClick={() => setOpen(!open)}>
       <b>🏗 {T("Новостройки под клиента")}: {busy === "search" ? "…" : total ? `${total} ${T("вариантов в")} ${zhk} ${T("ЖК")}` : T("нет вариантов")}</b><i>{open ? "▴" : "▾"}</i>
     </button>
@@ -10341,9 +10341,9 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
         if(gone.length) alert(tr(lang,"Уже продано / в брони по шахматке — убрано из презентации:") + " " + gone.map(u => u.unit_no).join(", "));
         setPicked(ok); if(!ok.length) return;
         const pm = nbPosMap(all?.length ? all : (units || [])); setComposer({lead:l, items:ok.map(u => nbUnitToItem(u, source, presSel.map(i => variants[i]).filter(Boolean), lang, {full:presFull, pos:pm.get(u.id)}))}); }}/>}
-    {preview && createPortal(<ClientPreview x={preview.x} onClose={() => setPreview(null)} actions={<>
+    {preview && (<ClientPreview x={preview.x} onClose={() => setPreview(null)} actions={<>
       <button className="btn soft" style={{minHeight:48}} onClick={() => share(preview.row)}>📤 {tr(lang,"Текст клиенту")}</button>
-      <button className="btn psGold" style={{minHeight:48}} onClick={() => { const u = preview.row.u; setPicked(p => p.some(x => x.id === u.id) ? p : [...p, u]); setPreview(null); }}>{picked.some(x => x.id === preview.row.u.id) ? "✓ " + tr(lang,"В презентации") : "＋ " + tr(lang,"В презентацию")}</button></>}/>, document.body)}
+      <button className="btn psGold" style={{minHeight:48}} onClick={() => { const u = preview.row.u; setPicked(p => p.some(x => x.id === u.id) ? p : [...p, u]); setPreview(null); }}>{picked.some(x => x.id === preview.row.u.id) ? "✓ " + tr(lang,"В презентации") : "＋ " + tr(lang,"В презентацию")}</button></>}/>)}
     {composer && <PresentationComposer lead={composer.lead} leadDbId={composer.lead.id} items={composer.items} properties={[]} currentProfile={currentProfile} agencyName={agencyName} lang={lang}
       onClose={() => setComposer(null)} onDone={() => setPicked([])}/>}
   </div>;
