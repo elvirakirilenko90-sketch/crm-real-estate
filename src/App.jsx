@@ -418,7 +418,7 @@ Object.assign(uiCalendar.uk, {"мес":"міс", "ПВ":"ПВ", "ПВ мин.":"
   "Клиентов у менеджера":"Клієнтів у менеджера", "Передать всю базу":"Передати всю базу", "Не удалось выгрузить базу":"Не вдалося вивантажити базу", "Не удалось передать базу":"Не вдалося передати базу",
   "Клиенты, объекты, запланированные события и сделки перейдут новому менеджеру. История сохранится.":"Клієнти, об'єкти, заплановані події та угоди перейдуть новому менеджеру. Історія збережеться.",
   "также перейдут его объекты, запланированные события и сделки":"також перейдуть його об'єкти, заплановані події та угоди",
-  "Все квартиры":"Усі квартири", "макс. срок":"макс. строк", "кв.":"кв.", "Только 100% оплата":"Лише 100% оплата", "Рассрочка до":"Розстрочка до",
+  "Все квартиры":"Усі квартири", "Все условия":"Усі умови", "макс. срок":"макс. строк", "кв.":"кв.", "Только 100% оплата":"Лише 100% оплата", "Рассрочка до":"Розстрочка до",
   "Срок":"Строк", "есть только в секциях":"є лише в секціях",
   "Новостройки под клиента":"Новобудови під клієнта", "вариантов в":"варіантів у", "нет вариантов":"немає варіантів", "Условия клиента":"Умови клієнта",
   "В карточке нет условий оплаты — укажите первый взнос, платёж в месяц или бюджет":"У картці немає умов оплати — вкажіть перший внесок, платіж на місяць або бюджет",
@@ -428,7 +428,7 @@ Object.assign(uiCalendar.uk, {"мес":"міс", "ПВ":"ПВ", "ПВ мин.":"
   "Клиент увидит район, фото, планировку и расчёт рассрочки — без названия ЖК. В историю клиента запишется, какие квартиры каких ЖК предложены.":"Клієнт побачить район, фото, планування і розрахунок розстрочки — без назви ЖК. В історію клієнта запишеться, які квартири яких ЖК запропоновано.",
   "Новостройки в подборке":"Новобудови в підбірці", "с ремонтом":"з ремонтом", "Предложить варианты без ремонта":"Запропонувати варіанти без ремонту",
   "Клиент хочет с ремонтом — показаны только ЖК с ремонтом (Одеські Традиції).":"Клієнт хоче з ремонтом — показано лише ЖК з ремонтом (Одеські Традиції).", "бюджет":"бюджет", "рассрочка":"розстрочка", "Хаджибейский":"Хаджибейський", "Пересыпский":"Пересипський", "Приморский":"Приморський", "Киевский":"Київський", "в других секциях — меньше":"в інших секціях — менше", "только 100% оплата":"лише 100% оплата"});
-Object.assign(uiCalendar.en || (uiCalendar.en = {}), {"мес":"mo", "ПВ":"DP", "ПВ мин.":"min DP", "Все квартиры":"All flats", "макс. срок":"max term", "кв.":"flats", "Только 100% оплата":"Full payment only", "Рассрочка до":"Installment up to",
+Object.assign(uiCalendar.en || (uiCalendar.en = {}), {"мес":"mo", "ПВ":"DP", "ПВ мин.":"min DP", "Все квартиры":"All flats", "Все условия":"All terms", "макс. срок":"max term", "кв.":"flats", "Только 100% оплата":"Full payment only", "Рассрочка до":"Installment up to",
   "Срок":"Term", "есть только в секциях":"only in sections", "только 100% оплата":"full payment only"});
 function i18nDict(lang){
   if (i18nCache.lang !== lang){
@@ -9755,6 +9755,8 @@ const nbQueueShow = q => q != null && /^\d+$/.test(String(q)) ? String(q) : null
 const nbUnitQueue = (u, meta) => { const r = nbRuleOf(u, meta); return r?.queue != null ? String(r.queue) : nbQueueOf(nbUnitSection(u, meta), meta); };
 // Вариант рассрочки может относиться только к одной очереди (variant.queue). Для квартиры другой очереди
 // берём её вариант с тем же ПВ — так менеджер выбирает «ПВ 10%», а срок подставляется верный для очереди.
+// у ЖК есть условия по сегментам (секция / очередь / исключение) — фильтр «вариант рассрочки» отбирает квартиры сегмента
+const nbHasSegVariants = (meta, variants) => !!meta?.queue_rules?.length && !meta?.plan?.seg_chips && (variants || []).some(x => x?.queue != null && !x.chip);
 const nbVarFits = (v, q) => !v?.queue || q == null || String(v.queue) === String(q);
 // Переуступка / «только 100% оплата» в примечании шахматки — рассрочку не считаем и не показываем
 const nbFullOnly = (u) => /100\s*%\s*оплат|переуступ/i.test(String(u?.note || ""));
@@ -10151,7 +10153,8 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
   const [open,setOpen] = useState(true);
   // Вариант: подходящий под фильтры раздела, иначе — вариант по умолчанию. Менеджер только выбирает, не вписывает.
   const [vi,setVi] = useState(() => { const k = prefer?.reno ? variants.findIndex(v => v.reno) : prefer && (prefer.first || prefer.term) ? variants.findIndex(v => nbVariantFits(v, prefer.first, prefer.term)) : -1;
-    return k >= 0 ? k : plan.seg_chips ? 0 : Math.min(Number(plan.default_idx) || 0, Math.max(0, variants.length - 1)); });
+    if(k >= 0) return k; if(nbHasSegVariants(source.meta, variants)) return -1;
+    return plan.seg_chips ? 0 : Math.min(Number(plan.default_idx) || 0, Math.max(0, variants.length - 1)); });
   const pct = "", months = "";
   const [f,setF] = useState({rooms:"", area:"", budget:"", monthly:"", floorMin:"", floorMax:"", type:onlyType || "apartment", q:""});
   const [sort,setSort] = useState("price");
@@ -10212,7 +10215,13 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
       if(r.changed){ const list = await loadUnits(); if(alive) setUnits(list); } });
     return () => { alive = false; }; }, [source.id]);
   if(units == null || !units.length) return null;
-  const v = variants[vi] || {};
+  const defIdx = Math.min(Number(plan.default_idx) || 0, Math.max(0, variants.length - 1));
+  const hasSeg = nbHasSegVariants(source.meta, variants);
+  const v = (vi < 0 ? variants[defIdx] : variants[vi]) || {};
+  // выбран вариант конкретного сегмента (секция / очередь / исключение) — показываем только помещения с этими условиями
+  const segOn = hasSeg && vi >= 0 && v.queue != null && !v.chip && !v.reno;
+  const typeUnits = units.filter(u => !f.type || (u.property_type || "apartment") === f.type);
+  const segCount = (x) => typeUnits.filter(u => !nbFullOnly(u) && nbVarFits(x, nbUnitQueue(u, source.meta))).length;
   const week = Date.now() - 8 * 864e5;
   const firstSeen = Math.min(...units.map(u => Date.parse(u.first_seen_at) || Date.now()));
   const firstImport = firstSeen > week; // первая загрузка ЖК — все квартиры «новые», значок не показываем
@@ -10221,6 +10230,7 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
   const promoQ = v.queue && /акці|акци/i.test(String(v.queue)) ? String(v.queue) : null;
   const rows = units.map(u => ({u, c:nbCalcUnit(u, plan, nbVariantFor(v, u, source.meta), pct, months)})).filter(({u, c}) => {
     if(promoQ && nbUnitQueue(u, source.meta) !== promoQ) return false;
+    if(segOn && !promoQ && (nbFullOnly(u) || !nbVarFits(v, nbUnitQueue(u, source.meta)))) return false;
     // вариант «с ремонтом» — только квартиры, где застройщик даёт ремонт
     if(v.reno && !nbRenoM2(u, source.meta)) return false;
     // кнопка срока (seg_chips): только квартиры, где этот срок есть у застройщика — без подмены на более короткий
@@ -10236,7 +10246,7 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
     return true; }).sort((a, b) => sort === "monthly" ? (a.c?.monthly ?? 1e12) - (b.c?.monthly ?? 1e12) : sort === "area" ? (Number(a.u.area) || 0) - (Number(b.u.area) || 0) : (a.c?.price ?? 1e12) - (b.c?.price ?? 1e12));
   const apts = units.filter(u => (u.property_type || "apartment") === "apartment");
   const roomsList = [0, 1, 2, 3, 4].map(r => [r, apts.filter(u => r === 4 ? u.rooms >= 4 : u.rooms === r).length]);
-  const areaList = NB_AREA_RANGES.map(([lo, hi, label], i) => [i, label, apts.filter(u => Number(u.area) >= lo && Number(u.area) < hi).length]).filter(x => x[2]);
+  const areaList = NB_AREA_RANGES.map(([lo, hi, label], i) => [i, label, typeUnits.filter(u => Number(u.area) >= lo && Number(u.area) < hi).length]).filter(x => x[2]);
   const hasCommercial = units.some(u => u.property_type === "commercial");
   const updated = source.meta?.sync?.at ? new Date(source.meta.sync.at).toLocaleDateString("ru-RU", {day:"2-digit", month:"2-digit"}) : null;
   const share = async ({u, c}) => {
@@ -10270,7 +10280,7 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
           {n.inbox?.status === "question" && <small style={{display:"block", color:"#B45309"}}>⚠ {n.inbox.note}</small>}
           <div>{String(n.content || "").slice(0, 1200) || tr(lang,"(картинка — смотрите в ленте новостей)")}</div></div>)}
       </details>}
-      {variants.length > 1 && <><small className="muted">{tr(lang,"Вариант рассрочки")}:</small><div className="nbChips">{variants.map((x, i) => <button key={i} className={cn(i === vi && "on")} onClick={() => setVi(i)}>{nbVariantLabel(x, lang)}{x.chip ? ` · ${x.months ? units.filter(u => nbHasTerm(u, source.meta, x.months)).length : units.length} ${tr(lang,"кв.")}` : x.reno ? ` · ${units.filter(u => nbRenoM2(u, source.meta)).length} ${tr(lang,"кв.")}` : ""}</button>)}</div>
+      {variants.length > 1 && <><small className="muted">{tr(lang,"Вариант рассрочки")}:</small><div className="nbChips">{hasSeg && <button className={cn(vi < 0 && "on")} onClick={() => setVi(-1)}>{tr(lang,"Все условия")} · {typeUnits.length}</button>}{variants.map((x, i) => hasSeg && x.queue != null && !x.chip && !x.reno && !segCount(x) ? null : <button key={i} className={cn(i === vi && "on")} onClick={() => setVi(i)}>{nbVariantLabel(x, lang)}{hasSeg && x.queue != null && !x.chip && !x.reno ? ` · ${segCount(x)}` : ""}{x.chip ? ` · ${x.months ? units.filter(u => nbHasTerm(u, source.meta, x.months)).length : units.length} ${tr(lang,"кв.")}` : x.reno ? ` · ${units.filter(u => nbRenoM2(u, source.meta)).length} ${tr(lang,"кв.")}` : ""}</button>)}</div>
         {v.chip && (() => { // по секциям: где какой максимальный срок — чтобы было видно, почему квартиры не в списке
           const secs = new Map(); units.forEach(u => { const k = nbUnitSection(u, source.meta); const own = nbOwnVariants(u, source.meta);
             const mx = own.length ? Math.max(...own.map(x => Number(x.months) || 0)) : 0; secs.set(k, Math.max(secs.get(k) ?? 0, mx)); });
@@ -10288,7 +10298,7 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
         {hasCommercial && !onlyType && <label><small>{tr(lang,"Тип")}</small><select className="input" value={f.type} onChange={e => setF({...f, type:e.target.value})}><option value="apartment">{tr(lang,"Квартиры")}</option><option value="commercial">{tr(lang,"Коммерция")}</option><option value="">{tr(lang,"Все")}</option></select></label>}
         <label><small>{tr(lang,"Поиск")}</small><input className="input" value={f.q} onChange={e => setF({...f, q:e.target.value})} placeholder="№, секция"/></label>
       </div>
-      <small className="muted">{tr(lang,"Найдено")}: {rows.length} {tr(lang,"из")} {units.length}</small>
+      <small className="muted">{tr(lang,"Найдено")}: {rows.length} {tr(lang,"из")} {typeUnits.length}</small>
       {note && <div className="feedSrcCheck ok">{note}</div>}
       <div className="nbUnits">{rows.slice(0, limit).map(({u, c}) => { const hist = u.price_history || []; const last = hist[hist.length - 1];
         return <div key={u.id} className="nbUnit">
@@ -10317,7 +10327,7 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
         </div>; })}</div>
       {rows.length > limit && <Button variant="soft" onClick={() => setLimit(limit + 60)}>{tr(lang,"Показать ещё")} ({rows.length - limit})</Button>}
       {picked.length > 0 && <div style={{position:"sticky", bottom:8, zIndex:5, display:"flex", gap:8, padding:8, borderRadius:14, background:"var(--card,#18181B)", border:"1.5px solid #F5C518", boxShadow:"0 6px 20px rgba(0,0,0,.25)"}}>
-        <Button className="full" onClick={() => { setPresSel(variants.length ? [vi] : []); setPresFull(false); setPickClient(true); }}>📨 {tr(lang,"Презентация клиенту")} · {picked.length}</Button>
+        <Button className="full" onClick={() => { setPresSel(variants.length ? [vi < 0 ? defIdx : vi] : []); setPresFull(false); setPickClient(true); }}>📨 {tr(lang,"Презентация клиенту")} · {picked.length}</Button>
         <Button variant="soft" onClick={() => setPicked([])}>×</Button></div>}
     </>}
     {pickClient && <NbPickClient lang={lang} onClose={() => setPickClient(false)}
