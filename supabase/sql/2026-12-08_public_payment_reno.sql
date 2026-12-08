@@ -1,0 +1,4 @@
+-- 08.12.2026: белые списки публичной подборки — ремонт от застройщика и план «только этаж».
+-- crm_public_payment: row.reno, full_reno, reno_sum, reno_m2, reno (второй вид оплаты «з ремонтом», та же структура).
+-- crm_public_flat_plan: hq (чёткий план квартиры), floor_only (плана квартиры нет — только этаж, без выреза).
+-- Применено через execute_sql (CREATE OR REPLACE), текст функций — в базе (pg_get_functiondef).

@@ -2317,7 +2317,10 @@ async function amBuildSelectionPdf({selection, items, currentProfile, agencyName
       noPhotoText:L("Фото уточняйте у менеджера","Фото уточнюйте в менеджера")});
     // новостройки: планировка квартиры + таблица оплаты (только выбранные менеджером варианты)
     if(d.payment || d.flat_plan) await presNbPage(pages,{pal:pp, agencyName, lang, index:i, total:items.length, label:txt.property,
-      title:`${pubClean(d.title) || txt.property} — ${d.payment ? L("планировка и оплата","планування та оплата") : L("планировка","планування")}`, payment:d.payment || null, flatPlan:d.flat_plan || null, layout:d.layout || null});
+      title:`${pubClean(d.title) || txt.property} — ${d.payment ? L("планировка и оплата","планування та оплата") : L("планировка","планування")}`, payment:d.payment || null, flatPlan:d.flat_plan || null, layout:d.layout || null, renoTag:!!d.payment?.reno});
+    // ремонт от застройщика: второй вид оплаты «з ремонтом» — отдельной страницей
+    if(d.payment?.reno) await presNbPage(pages,{pal:pp, agencyName, lang, index:i, total:items.length, label:txt.property,
+      title:`${pubClean(d.title) || txt.property} — ${L("оплата с ремонтом","оплата з ремонтом")}${d.payment.reno_sum ? ` (${L("ремонт","ремонт")} ${amMoney(d.payment.reno_sum, "USD")}${d.payment.reno_m2 ? `, $${d.payment.reno_m2}/м²` : ""})` : ""}`, payment:d.payment.reno, flatPlan:null, layout:null});
     // % годовых на остаток (row.diff) — полный график платежей по каждому выбранному варианту
     for(const r of (d.payment?.rows||[]).filter(r=>r?.diff).slice(0,3)) await presNbSchedulePage(pages,{pal:pp, agencyName, lang, index:i, total:items.length, label:txt.property,
       title:`${pubClean(d.title) || txt.property} — ${L("график платежей","графік платежів")}: ${L("ПВ","ПВ")} ${r.pct}%, ${r.months} ${L("мес.","міс.")}`, row:r});
@@ -4803,13 +4806,13 @@ async function presFlatPlan(ctx,fp,x,y,w,h,mode="flat"){
 }
 const PRES_Y={head:"#F5C518",ink:"#1A1405",row:"#FFF7D1",row2:"#FFFBEA",line:"#EED37A",deep:"#7A5A00"};
 // Жёлтая таблица оплаты. Возвращает y под таблицей.
-function presPaymentTable(ctx,{payment,lang,x,y,w,half=false}){
+function presPaymentTable(ctx,{payment,lang,x,y,w,half=false,tag=null}){
   const L=(ru,uk)=>lang==="uk"?uk:ru, usd=v=>v==null?"—":"$"+Math.round(Number(v)).toLocaleString("ru-RU").replace(/,/g," ");
   const term=r=>r.until?`${L("до","до")} ${String(r.until).slice(5,7)}.${String(r.until).slice(0,4)}`:r.months?`${r.months} ${L("мес.","міс.")}`:"—";
   const vname=r=>[r.reno?L("С ремонтом","З ремонтом"):null,r.pct?`${L("ПВ","ПВ")} ${r.pct}%`:null,(r.months||r.until)?term(r):null,r.rate?`${r.rate}% ${L("годовых","річних")}`:null].filter(Boolean).join(" · ")||L("Рассрочка","Розстрочка");
   const rows=(payment?.rows||[]).filter(r=>!half||r?.half).slice(0,6);
   ctx.fillStyle=PRES_Y.head;presRound(ctx,x,y,58,58,16);ctx.fill();ctx.fillStyle=PRES_Y.ink;ctx.font=`800 30px ${PRES_SANS}`;ctx.textAlign="center";ctx.fillText("$",x+29,y+40);ctx.textAlign="left";
-  ctx.fillStyle="#141414";ctx.font=`700 36px ${PRES_SERIF}`;ctx.fillText(half?L("50% платежа до сдачи","50% платежу до здачі"):rows.length>1?L("Варианты оплаты","Варіанти оплати"):rows.length?L("Условия оплаты","Умови оплати"):L("Оплата","Оплата"),x+78,y+42);
+  ctx.fillStyle="#141414";ctx.font=`700 36px ${PRES_SERIF}`;ctx.fillText((half?L("50% платежа до сдачи","50% платежу до здачі"):rows.length>1?L("Варианты оплаты","Варіанти оплати"):rows.length?L("Условия оплаты","Умови оплати"):L("Оплата","Оплата"))+(tag?` — ${tag}`:""),x+78,y+42);
   y+=86;
   if(rows.length){
     ctx.save();ctx.shadowColor="rgba(212,160,23,.28)";ctx.shadowBlur=30;ctx.shadowOffsetY=10;ctx.fillStyle=PRES_Y.row;
@@ -4841,14 +4844,14 @@ function presPaymentTable(ctx,{payment,lang,x,y,w,half=false}){
     }
   }
   if(!half&&payment?.full!=null){ctx.fillStyle="#111214";presRound(ctx,x,y,w,96,22);ctx.fill();
-    ctx.fillStyle="#FFFFFF";ctx.font=`800 26px ${PRES_SANS}`;ctx.fillText(L("Полная оплата 100%","Повна оплата 100%"),x+30,y+(payment.full_disc?44:58));
+    ctx.fillStyle="#FFFFFF";ctx.font=`800 26px ${PRES_SANS}`;ctx.fillText(L("Полная оплата 100%","Повна оплата 100%")+(rows.some(r=>r.reno)?L(" с ремонтом"," з ремонтом"):""),x+30,y+(payment.full_disc?44:58));
     if(payment.full_disc){ctx.fillStyle=PRES_Y.head;ctx.font=`700 19px ${PRES_SANS}`;ctx.fillText(`${L("скидка","знижка")} ${payment.full_disc}%`,x+30,y+74);}
     ctx.fillStyle=PRES_Y.head;ctx.font=`800 40px ${PRES_SANS}`;ctx.textAlign="right";ctx.fillText(usd(payment.full),x+w-30,y+62);ctx.textAlign="left";y+=118;
     if(payment.full_reno!=null){ctx.fillStyle="#111214";presRound(ctx,x,y-12,w,76,22);ctx.fill();ctx.fillStyle="#FFFFFF";ctx.font=`800 22px ${PRES_SANS}`;ctx.fillText(L("100% с ремонтом","100% з ремонтом"),x+30,y+34);
       ctx.fillStyle=PRES_Y.head;ctx.font=`800 32px ${PRES_SANS}`;ctx.textAlign="right";ctx.fillText(usd(payment.full_reno),x+w-30,y+38);ctx.textAlign="left";y+=86;}}
   return y;
 }
-async function presNbPage(pages,{pal,agencyName,lang,index,total,label,title,payment,flatPlan,layout}){
+async function presNbPage(pages,{pal,agencyName,lang,index,total,label,title,payment,flatPlan,layout,renoTag=false,tag=null}){
   await presEnsureFonts();
   const L=(ru,uk)=>lang==="uk"?uk:ru;
   const {c,ctx}=presCanvas(pal.paper);
@@ -4868,18 +4871,20 @@ async function presNbPage(pages,{pal,agencyName,lang,index,total,label,title,pay
       // отдельный чёткий план квартиры (flatPlan.hq) — вместо выреза из мелкого плана этажа; рамка жёлтая, как в онлайн-подборке
       if(flatPlan.hq){const fx=PRES_M+30,fy=y+64,fw=PRES_IN-60-insetW-20,fh=planH-94;ok=await drawRemoteImage(ctx,flatPlan.hq,fx+8,fy+8,fw-16,fh-16,"contain");
         if(ok){ctx.strokeStyle="#F5C518";ctx.lineWidth=8;presRound(ctx,fx,fy,fw,fh,10);ctx.stroke();}}
+      // плана квартиры нет (floor_only) — не вырезаем квартиру из плана этажа: показываем этаж целиком с выделенной квартирой
+      if(!ok&&flatPlan.floor_only){ok=await presFlatPlan(ctx,flatPlan,PRES_M+30,y+64,PRES_IN-60,planH-94,"floor");}
       if(!ok) ok=await presFlatPlan(ctx,flatPlan,PRES_M+30,y+64,PRES_IN-60-insetW-20,planH-94,"flat");
       // миниатюра этажа с выделенной квартирой
-      const ix=PRES_M+PRES_IN-30-insetW, iy=y+planH-30-insetW;
+      if(!flatPlan.floor_only||flatPlan.hq){const ix=PRES_M+PRES_IN-30-insetW, iy=y+planH-30-insetW;
       ctx.fillStyle=pal.soft;presRound(ctx,ix-10,iy-44,insetW+20,insetW+54,20);ctx.fill();
       ctx.fillStyle=pal.muted;ctx.font=`800 14px ${PRES_SANS}`;presSpaced(ctx,L("НА ЭТАЖЕ","НА ПОВЕРСІ"),ix+4,iy-16,1.6);
-      await presFlatPlan(ctx,flatPlan,ix,iy,insetW,insetW,"floor");
+      await presFlatPlan(ctx,flatPlan,ix,iy,insetW,insetW,"floor");}
     }
     if(!ok&&layout){ok=await drawRemoteImage(ctx,layout,PRES_M+30,y+64,PRES_IN-60,planH-94,"contain");}
     if(!ok){ctx.fillStyle=pal.muted;ctx.font=`600 24px ${PRES_SANS}`;ctx.textAlign="center";ctx.fillText(L("Планировку уточняйте у менеджера","Планування уточнюйте в менеджера"),PRES_W/2,y+planH/2);ctx.textAlign="left";}
     y+=planH+34;
   }
-  if(payment) presPaymentTable(ctx,{payment,lang,x:PRES_M,y,w:PRES_IN});
+  if(payment) presPaymentTable(ctx,{payment,lang,x:PRES_M,y,w:PRES_IN,tag:tag||(renoTag?L("без ремонта","без ремонту"):payment.rows?.some(r=>r.reno)?L("с ремонтом","з ремонтом"):null)});
   presPush(pages,c,.93);
 }
 // Полный график платежей для рассрочки с % на остаток (row.diff): тело долга равными частями, проценты — на остаток,
@@ -9884,6 +9889,12 @@ function nbUnitToItem(u, source, vs, lang, {full=false, pos=null}={}){
   if(!vs.length && vs0.some(x => x?.chip)) vs = [{chip:true, months:0}];
   vs = vs.map(x => nbVariantFor(x, u, source.meta)).filter((x, i, a) => x && Object.keys(x).length && a.indexOf(x) === i);
   if(nbFullOnly(u)) full = true;
+  // ремонт от застройщика (queue_rules[].reno_m2): в презентации два вида оплаты — «Без ремонту» и «З ремонтом» (переключатель),
+  // по тем же вариантам ПВ / срока, что выбрал менеджер. Вариант «С ремонтом» из панели превращается в обычный + вид с ремонтом.
+  const renoM2 = nbFullOnly(u) ? 0 : nbRenoM2(u, source.meta);
+  if(renoM2 || vs.some(x => Number(x.reno_m2) > 0)){ const seen = new Set();
+    vs = vs.map(({reno, reno_m2, ...x}) => x).filter(x => { const k = JSON.stringify(x); if(seen.has(k)) return false; seen.add(k); return true; }); }
+  const vsReno = renoM2 ? vs.map(x => ({...x, reno_m2:renoM2})) : [];
   const c = nbCalcUnit(u, plan, {});
   const office = u.property_type === "commercial" && /офис|офіс/i.test(String(u.note || ""));
   const roomsTxt = office ? L("Офис","Офіс") : u.property_type === "commercial" ? L("Коммерческое помещение","Комерційне приміщення") : u.rooms == null ? L("Квартира","Квартира") : u.rooms === 0 ? L("Студия","Студія") : `${u.rooms}-${L("комнатная квартира","кімнатна квартира")}`;
@@ -9897,14 +9908,21 @@ function nbUnitToItem(u, source, vs, lang, {full=false, pos=null}={}){
   // meta.pres_hide_renders / pres_hide_plans — не показывать в презентации визуализации / планировки ЖК (данные не удаляются)
   const hideR = !!source.meta?.pres_hide_renders, hideP = !!source.meta?.pres_hide_plans;
   const photos = hideR ? [] : (source.meta?.media?.renders || []).filter(x => !x.off && x.url).map(x => x.url).slice(0, 10);
-  const flat_plan = hideP ? null : nbFlatPlanFor(u, source.meta);
+  // план квартиры: с сайта застройщика (site_plans) или по ключу квартиры (unit_plans.by_key: контур на плане этажа +
+  // чёткий план квартиры hq; floor_only — плана квартиры нет, показываем только этаж, без выреза)
+  const bk = source.meta?.unit_plans?.by_key?.[u.unit_key];
+  const bkPlan = bk?.img && bk.d && Array.isArray(bk.box) ? {img:bk.img, d:bk.d, box:bk.box, w:bk.w || 0, h:bk.h || 0, ...(bk.layout ? {hq:bk.layout} : bk.floor_only ? {floor_only:true} : {})} : null;
+  const flat_plan = hideP ? null : (nbFlatPlanFor(u, source.meta) || bkPlan);
+  const payment = nbPaymentFor(u, plan, vs, full);
+  if(payment && renoM2){ const rv = nbPaymentFor(u, plan, vsReno, full);
+    if(rv){ if(rv.full_reno != null){ rv.full = rv.full_reno; delete rv.full_reno; } payment.reno = rv; payment.reno_sum = Math.round(renoM2 * (Number(u.area) || 0)); payment.reno_m2 = renoM2; } }
   // для истории клиента (только команде, клиенту не уходит): какая квартира какого ЖК предложена
   const nb_hist = `🏗 ${source.title} — № ${u.unit_no}${house ? `, ${nbSectionWord(source.meta) ? L("секция","секція") : L("дом","будинок")} ${house}` : ""}${u.floor != null ? `, ${u.floor} ${L("эт.","пов.")}` : ""}, ${roomsTxt.toLowerCase()}, ${u.area} м², ${nbUsd(c?.base ?? u.total_price)}`;
   return {own:false, nbUnit:true, nb_unit_id:u.id, nb_hist, title:`${roomsTxt}, ${u.area} м²`, price:Math.round((c?.base ?? Number(u.total_price)) || 0) || null, currency:"USD", district:source.meta?.district || null, city:source.meta?.city || null,
     rooms:u.rooms, area:u.area, floor:u.floor, description:desc, photo_urls:photos, main_photo_url:photos[0] || null,
     // есть планировка квартиры с сайта — план этажа целиком не нужен (он показывается с выделенной квартирой)
-    layout:flat_plan || hideP ? null : (nbUnitPlanFor(u, source.meta, pos) || nbCardPlanFor(u, source.meta) || nbLayoutFor(u, source.meta?.media)), flat_plan, payment:nbPaymentFor(u, plan, vs, full),
-    advantages:adv, condition:source.meta?.renovation || vs.some(x => Number(x.reno_m2) > 0) ? L("Новостройка с ремонтом","Новобудова з ремонтом") : L("Новостройка","Новобудова"), property_type:office ? L("Офис в бизнес-центре","Офіс у бізнес-центрі") : u.property_type === "commercial" ? L("Коммерческое помещение","Комерційне приміщення") : L("Квартира в новостройке","Квартира в новобудові"), contact_name:"", contact_phone:""};
+    layout:flat_plan || hideP ? null : (nbUnitPlanFor(u, source.meta, pos) || nbCardPlanFor(u, source.meta) || nbLayoutFor(u, source.meta?.media)), flat_plan, payment,
+    advantages:adv, condition:renoM2 ? L("Новостройка · ремонт от застройщика по желанию","Новобудова · ремонт від забудовника за бажанням") : source.meta?.renovation ? L("Новостройка с ремонтом","Новобудова з ремонтом") : L("Новостройка","Новобудова"), property_type:office ? L("Офис в бизнес-центре","Офіс у бізнес-центрі") : u.property_type === "commercial" ? L("Коммерческое помещение","Комерційне приміщення") : L("Квартира в новостройке","Квартира в новобудові"), contact_name:"", contact_phone:""};
 }
 // Выбор клиента для презентации (только клиенты, которых менеджер видит по правам)
 function NbPickClient({lang, onPick, onClose, extra=null}){

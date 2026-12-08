@@ -7,6 +7,7 @@
 // v8 (19.11.2026): Удобний — код «ПК-поверх-стояк» (2-17-6) → план поверху + контур квартири (meta.unit_plans.pk_plans).
 // v9 (19.11.2026): планы по ключу квартиры (meta.unit_plans.by_key, Одеські Традиції): план квартиры + план этажа с контуром;
 //     альтернатива «50% ежемесячного платежа» (row.half) для строк оплаты — из nb_units.calc.alts.
+// v21 (08.12.2026): оплата «Без ремонту / З ремонтом» (payment.reno), by_key.floor_only — плана квартиры нет, только этаж (без выреза).
 // v18 (07.12.2026): картинки и планы по адресу /api/f считаются своими (не через прокси ?img=).
 // v13 (02.12.2026): Times — pk_plans по группам этажей (3–7, 8–15, 16–17), офисы «оф.2-…» тоже.
 // v12 (02.12.2026): рассрочка с % на остаток (row.diff) — поля для убывающего платежа и полного графика; старые подборки дополняются (withDiff).
@@ -48,7 +49,7 @@ function halfOf(h: any) {
   const o = { monthly: n0(h.monthly), months: n0(h.months), after_principal: n0(h.after_principal), after_months: n0(h.after_months), after_rate: n0(h.after_rate), after_monthly: n0(h.after_monthly), overpay: n0(h.overpay), total: n0(h.total) };
   return o.monthly != null && o.after_monthly != null ? o : null;
 }
-function payOf(p: any) {
+function payOf(p: any, nested = false): any {
   if (!p || typeof p !== "object") return null;
   const rows = (Array.isArray(p.rows) ? p.rows : []).slice(0, 6).map((r: any) => {
     const row: Record<string, unknown> = { pct: n0(r?.pct), first: n0(r?.first), disc: n0(r?.disc), disc_pct: n0(r?.disc_pct), months: n0(r?.months), monthly: n0(r?.monthly), total: n0(r?.total), rate: n0(r?.rate),
@@ -61,13 +62,15 @@ function payOf(p: any) {
   });
   const out: Record<string, unknown> = { full: n0(p.full), full_disc: n0(p.full_disc), rows };
   if (n0(p.full_reno) != null) out.full_reno = n0(p.full_reno);
+  // v21: второй вид оплаты «з ремонтом» (ремонт от застройщика) — переключатель на странице клиента
+  if (!nested && p.reno && typeof p.reno === "object") { const rv = payOf(p.reno, true); if (rv) { out.reno = rv; if (n0(p.reno_sum) != null) out.reno_sum = n0(p.reno_sum); if (n0(p.reno_m2) != null) out.reno_m2 = n0(p.reno_m2); } }
   return out.full != null || rows.length ? out : null; // ремонт (row.reno, full_reno) — v13
 }
 // Планировка квартиры: план этажа (только из хранилища CRM) + контур квартиры
 function flatPlanOf(p: any) {
   if (!p || typeof p !== "object" || !own(String(p.img || "")) || !/^[MLCZmlcz0-9 .,\-]{10,20000}$/.test(String(p.d || ""))) return null;
   const box = (Array.isArray(p.box) ? p.box : []).map(Number); if (box.length !== 4 || box.some((x: number) => !Number.isFinite(x))) return null;
-  return { img: p.img, d: p.d, box, w: n0(p.w) || 0, h: n0(p.h) || 0, ...(p.hq && own(String(p.hq)) ? { hq: p.hq } : {}) };
+  return { img: p.img, d: p.d, box, w: n0(p.w) || 0, h: n0(p.h) || 0, ...(p.hq && own(String(p.hq)) ? { hq: p.hq } : p.floor_only === true ? { floor_only: true } : {}) };
 }
 
 // ---- Планировки новостроек по номеру квартиры (исправление при открытии ссылки) ----
@@ -82,7 +85,7 @@ function planFor(u: any, meta: any): { flat_plan?: any; layout?: string | null }
   const up = meta?.unit_plans || {}; const no = String(u.unit_no || "").trim().replace(/^оф\.?\s*/i, ""); // Times: «оф.2-5-1» → «2-5-1»
   const bk = up.by_key && typeof up.by_key === "object" ? up.by_key[String(u.unit_key || "")] : null;
   // вкладки «Квартира» (чёткий план hq) / «Розташування на поверсі» (план этажа с контуром), как у Одеса Сіті
-  if (bk?.img && bk?.d && Array.isArray(bk.box)) return { flat_plan: { img: bk.img, d: bk.d, box: bk.box, w: bk.w, h: bk.h, ...(bk.layout ? { hq: bk.layout } : {}) }, layout: null };
+  if (bk?.img && bk?.d && Array.isArray(bk.box)) return { flat_plan: { img: bk.img, d: bk.d, box: bk.box, w: bk.w, h: bk.h, ...(bk.layout ? { hq: bk.layout } : bk.floor_only ? { floor_only: true } : {}) }, layout: null };
   if (bk?.combo && own(String(bk.combo))) return { layout: bk.combo };
   const pf = no.match(/^(\d)-(\d{1,3})-(\d{1,3})$/);
   if (pf && Array.isArray(up.pk_plans)) {

@@ -48,7 +48,23 @@ function Schedule({ r, open }) {
   </details>;
 }
 
+// Ремонт від забудовника (p.reno — та сама структура оплати, але з ремонтом): перемикач «Без ремонту / З ремонтом»,
+// як вкладки планування. Знижки діють лише на квартиру, ремонт — за повною ціною.
 export function PaymentTable({ p }) {
+  const [reno, setReno] = useState(false);
+  if (!p?.reno) return <PaymentView p={p} />;
+  const tab = on => ({ flex: 1, border: 0, borderRadius: 999, padding: "9px 10px", fontWeight: 900, fontSize: 13, cursor: "pointer", background: on ? "#111" : "transparent", color: on ? "#fff" : "#3f3f46" });
+  return <>
+    <div style={{ display: "flex", gap: 4, padding: 4, borderRadius: 999, background: "#f4f4f5", margin: "4px 0 6px" }}>
+      <button type="button" style={tab(!reno)} onClick={() => setReno(false)}>Без ремонту</button>
+      <button type="button" style={tab(reno)} onClick={() => setReno(true)}>🛠 З ремонтом</button>
+    </div>
+    {reno && p.reno_sum ? <p style={{ margin: "0 0 6px", fontSize: 13, lineHeight: 1.45, color: "#52525b" }}>Ремонт від забудовника: <b>{usd(p.reno_sum)}</b>{p.reno_m2 ? ` ($${p.reno_m2}/м²)` : ""}. Знижки діють лише на квартиру, ремонт — за повною ціною.</p> : null}
+    <PaymentView p={reno ? p.reno : p} />
+  </>;
+}
+
+function PaymentView({ p }) {
   const [mode, setMode] = useState("full");
   const all = (p?.rows || []).filter(Boolean);
   if (!all.length && p?.full == null) return null;
@@ -104,7 +120,7 @@ export function PaymentTable({ p }) {
     </div>}
     {!half && rows.filter(r => r.diff).map((r, i) => <Schedule key={i} r={r} open={i === 0} />)}
     {p.full != null && <div style={{ marginTop: 10, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "14px 16px", borderRadius: 16, background: "#111", color: "#fff" }}>
-      <span style={{ fontWeight: 800 }}>Повна оплата 100%{p.full_disc ? <span style={{ display: "block", color: Y.head, fontSize: 12 }}>знижка {p.full_disc}%</span> : null}</span>
+      <span style={{ fontWeight: 800 }}>Повна оплата 100%{p.rows?.some(r => r.reno) ? " з ремонтом" : ""}{p.full_disc ? <span style={{ display: "block", color: Y.head, fontSize: 12 }}>знижка {p.full_disc}%</span> : null}</span>
       <b style={{ fontSize: 22, color: Y.head, fontVariantNumeric: "tabular-nums" }}>{usd(p.full)}</b></div>}
     {p.full_reno != null && <div style={{ marginTop: 6, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "12px 16px", borderRadius: 16, background: "#111", color: "#fff" }}>
       <span style={{ fontWeight: 800 }}>100% з ремонтом</span>
@@ -116,20 +132,22 @@ export function PaymentTable({ p }) {
 // p.hq — отдельный чёткий план квартиры (например, Одеські Традиції): тогда во вкладке «Квартира» показывается он,
 // в жёлтой рамке, а не вырез из (мелкого) плана этажа.
 export function FlatPlan({ p }) {
-  const [view, setView] = useState("flat");
+  const [view0, setView] = useState("flat");
   if (!p?.img || !p.d || !Array.isArray(p.box)) return null;
+  // плану квартири немає (floor_only) — не вирізаємо квартиру з плану поверху: лише поверх із виділеною квартирою
+  const only = p.floor_only && !p.hq, view = only ? "floor" : view0;
   const W = p.w || 3819, H = p.h || 3819, [bx, by, bw, bh] = p.box, pad = Math.max(bw, bh) * .06;
   const id = "fp" + Math.abs([...p.d].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7)).toString(36);
   const tab = on => ({ flex: 1, border: 0, borderRadius: 999, padding: "9px 10px", fontWeight: 900, fontSize: 13, cursor: "pointer", background: on ? "#111" : "transparent", color: on ? "#fff" : "#3f3f46" });
   return <section style={{ margin: "4px 0 16px" }}>
     <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "0 0 10px" }}>
       <span style={{ width: 34, height: 34, borderRadius: 12, background: "#111", color: Y.head, display: "grid", placeItems: "center", fontSize: 17 }}>📐</span>
-      <b style={{ fontSize: 19, flex: 1 }}>Планування квартири</b>
+      <b style={{ fontSize: 19, flex: 1 }}>{only ? "Розташування на поверсі" : "Планування квартири"}</b>
     </div>
-    <div style={{ display: "flex", gap: 4, padding: 4, borderRadius: 999, background: "#f4f4f5", marginBottom: 10 }}>
+    {!only && <div style={{ display: "flex", gap: 4, padding: 4, borderRadius: 999, background: "#f4f4f5", marginBottom: 10 }}>
       <button type="button" style={tab(view === "flat")} onClick={() => setView("flat")}>Квартира</button>
       <button type="button" style={tab(view === "floor")} onClick={() => setView("floor")}>Розташування на поверсі</button>
-    </div>
+    </div>}
     <div style={{ borderRadius: 20, background: "#fff", border: "1px solid #e4e4e7", padding: 10, boxShadow: "0 10px 30px rgba(0,0,0,.06)" }}>
       {view === "flat" && p.hq
         ? <img src={p.hq} alt="Планування квартири" loading="lazy" style={{ width: "100%", height: "auto", maxHeight: "70vh", objectFit: "contain", display: "block", boxSizing: "border-box", border: `5px solid ${Y.head}`, borderRadius: 6, background: "#fff" }} />
