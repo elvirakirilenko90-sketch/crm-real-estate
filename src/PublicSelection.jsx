@@ -20,7 +20,7 @@ const varName = r => [r.reno ? "З ремонтом" : null, r.pct ? `ПВ ${r.p
 // Альтернатива «50% платежу» (row.half, считает сервер): до здачі — половина щомісячного платежу,
 // решта тіла — після здачі за after_months міс. під after_rate% річних на залишок, що зменшується (ануїтет).
 const halfParams = (big, small) => [
-  ["Перший внесок", r => <><span style={big}>{usd(r.first)}</span>{r.pct ? <span style={small}>{r.pct}% від вартості</span> : null}</>],
+  ["Перший внесок", r => <><span style={big}>{usd(r.first)}</span>{r.pct ? <span style={small}>{r.reno ? `${r.pct}% квартири + ремонт ${usd(r.reno)}` : `${r.pct}% від вартості`}</span> : null}</>],
   ["До здачі будинку", r => <><span style={big}>{usd(r.half.monthly)}</span><span style={small}>× {r.half.months} міс. · 50% платежу</span></>],
   ["Після здачі", r => <><span style={big}>{usd(r.half.after_monthly)}</span><span style={small}>× {r.half.after_months} міс. · {r.half.after_rate}% річних</span></>],
   ["Загальна вартість", r => <><span style={big}>{usd(r.half.total)}</span>{r.half.overpay ? <span style={small}>переплата {usd(r.half.overpay)}</span> : null}</>],
@@ -59,7 +59,7 @@ export function PaymentTable({ p }) {
       <button type="button" style={tab(!reno)} onClick={() => setReno(false)}>Без ремонту</button>
       <button type="button" style={tab(reno)} onClick={() => setReno(true)}>🛠 З ремонтом</button>
     </div>
-    {reno && p.reno_sum ? <p style={{ margin: "0 0 6px", fontSize: 13, lineHeight: 1.45, color: "#52525b" }}>Ремонт від забудовника: <b>{usd(p.reno_sum)}</b>{p.reno_m2 ? ` ($${p.reno_m2}/м²)` : ""}. Знижки діють лише на квартиру, ремонт — за повною ціною.</p> : null}
+    {reno && p.reno_sum ? <p style={{ margin: "0 0 6px", fontSize: 13, lineHeight: 1.45, color: "#52525b" }}>Ремонт від забудовника: <b>{usd(p.reno_sum)}</b>{p.reno_m2 ? ` ($${p.reno_m2}/м²)` : ""}. Вся сума ремонту сплачується разом із першим внеском, розстрочка — лише на квартиру. Знижки діють лише на квартиру.</p> : null}
     <PaymentView p={reno ? p.reno : p} />
   </>;
 }
@@ -76,7 +76,7 @@ function PaymentView({ p }) {
   const small = { display: "block", fontSize: 12, fontWeight: 700, color: Y.deep, marginTop: 2 };
   const tab = on => ({ flex: 1, border: 0, borderRadius: 999, padding: "9px 10px", fontWeight: 900, fontSize: 13, lineHeight: 1.2, cursor: "pointer", background: on ? "#111" : "transparent", color: on ? "#fff" : "#3f3f46" });
   const params = half ? halfParams(big, small) : [
-    ["Перший внесок", r => <><span style={big}>{usd(r.first)}</span>{r.pct ? <span style={small}>{r.pct}% від вартості</span> : null}
+    ["Перший внесок", r => <><span style={big}>{usd(r.first)}</span>{r.pct ? <span style={small}>{r.reno ? `${r.pct}% квартири + ремонт ${usd(r.reno)}` : `${r.pct}% від вартості`}</span> : null}
       {r.disc ? <span style={{ ...small, color: "#0F7B3F" }}>знижка {r.disc_pct ? `${r.disc_pct}% ` : ""}−{usd(r.disc)}</span> : null}</>],
     ["Щомісячний платіж", r => r.monthly != null ? <><span style={big}>{usd(r.monthly)}{r.diff ? ` → ${usd(r.monthly_last)}` : ""}</span><span style={small}>× {r.months} міс.{r.diff ? " · платіж зменшується" : ""}</span></> : <span style={big}>—</span>],
     ["Термін розстрочки", r => <span style={{ ...big, fontSize: Math.min(big.fontSize, 18), whiteSpace: "normal" }}>{termOf(r)}</span>],

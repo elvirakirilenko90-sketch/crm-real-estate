@@ -4817,7 +4817,7 @@ function presPaymentTable(ctx,{payment,lang,x,y,w,half=false,tag=null}){
   if(rows.length){
     ctx.save();ctx.shadowColor="rgba(212,160,23,.28)";ctx.shadowBlur=30;ctx.shadowOffsetY=10;ctx.fillStyle=PRES_Y.row;
     if(rows.length<=3){
-      const params=[[L("Первый взнос","Перший внесок"),r=>[usd(r.first),[r.pct?`${r.pct}% ${L("от стоимости","від вартості")}`:"",r.disc?`${L("скидка","знижка")} ${r.disc_pct||""}% −${usd(r.disc)}`:""].filter(Boolean).join(" · ")]],[L("Платёж в месяц","Щомісячний платіж"),r=>r.monthly!=null?(r.diff?[`${usd(r.monthly)} → ${usd(r.monthly_last)}`,`× ${r.months} ${L("мес.","міс.")} · ${L("платёж уменьшается","платіж зменшується")}`]:[usd(r.monthly),`× ${r.months} ${L("мес.","міс.")}`]):["—",""]],[L("Срок рассрочки","Термін розстрочки"),r=>[term(r),""]],[L("Общая стоимость","Загальна вартість"),r=>[usd(r.total),r.diff?`${L("в т.ч. проценты","у т.ч. відсотки")} ${usd(r.interest)}`:r.reno?`${L("в т.ч. ремонт","у т.ч. ремонт")} ${usd(r.reno)}`:""]]];
+      const params=[[L("Первый взнос","Перший внесок"),r=>[usd(r.first),[r.pct?(r.reno?`${r.pct}% ${L("квартиры","квартири")} + ${L("ремонт","ремонт")} ${usd(r.reno)}`:`${r.pct}% ${L("от стоимости","від вартості")}`):"",r.disc?`${L("скидка","знижка")} ${r.disc_pct||""}% −${usd(r.disc)}`:""].filter(Boolean).join(" · ")]],[L("Платёж в месяц","Щомісячний платіж"),r=>r.monthly!=null?(r.diff?[`${usd(r.monthly)} → ${usd(r.monthly_last)}`,`× ${r.months} ${L("мес.","міс.")} · ${L("платёж уменьшается","платіж зменшується")}`]:[usd(r.monthly),`× ${r.months} ${L("мес.","міс.")}`]):["—",""]],[L("Срок рассрочки","Термін розстрочки"),r=>[term(r),""]],[L("Общая стоимость","Загальна вартість"),r=>[usd(r.total),r.diff?`${L("в т.ч. проценты","у т.ч. відсотки")} ${usd(r.interest)}`:r.reno?`${L("в т.ч. ремонт","у т.ч. ремонт")} ${usd(r.reno)}`:""]]];
       if(half) params.splice(1,3,[L("До сдачи дома","До здачі будинку"),r=>[usd(r.half.monthly),`× ${r.half.months} ${L("мес.","міс.")} · 50% ${L("платежа","платежу")}`]],[L("После сдачи","Після здачі"),r=>[usd(r.half.after_monthly),`× ${r.half.after_months} ${L("мес.","міс.")} · ${r.half.after_rate}% ${L("годовых","річних")}`]],[L("Общая стоимость","Загальна вартість"),r=>[usd(r.half.total),r.half.overpay?`${L("переплата","переплата")} ${usd(r.half.overpay)}`:""]]);
       const headH=rows.length>1?96:0,rowH=rows.length===1?112:104,H=headH+params.length*rowH;
       presRound(ctx,x,y,w,H,26);ctx.fill();ctx.restore();
@@ -9653,14 +9653,15 @@ function nbCalcUnit(u, plan, v, pct, months){
   if(base == null) return null;
   const vv = v || {};
   let price = (base + area * (Number(vv.markup_m2) || 0) + base * (Number(vv.markup_pct) || 0) / 100) * (1 - (Number(vv.disc_pct) || 0) / 100);
-  // ремонт от застройщика (vv.reno_m2, $ за м²): добавляется к цене, но скидки (ПВ, 100%) на него не действуют
+  // ремонт от застройщика (vv.reno_m2, $ за м²): добавляется к цене и целиком к первому взносу; скидки (ПВ, 100%) на него не действуют
   const reno = area * (Number(vv.reno_m2) || 0);
   const p = pct !== "" && pct != null ? Number(pct) : Number(vv.first_pct) || 0;
   const m = months !== "" && months != null ? Number(months) : (nbMonthsUntil(vv.until) ?? (Number(vv.months) || 0));
   const tier = (Array.isArray(vv.disc_tiers) ? vv.disc_tiers : []).filter(t => p >= Number(t[0])).sort((a, b) => b[0] - a[0])[0];
   if(tier) price = price * (1 - Number(tier[1]) / 100);
+  // ремонт (решение владелицы 08.12): вся сумма ремонта входит в первый взнос; рассрочка — только на квартиру
   const apt = price; price = apt + reno;
-  const first = price * p / 100;
+  const first = apt * p / 100 + reno;
   // скидка на ПВ может быть акцией до даты (plan.first_disc_until) — после неё не применяется; только на часть ПВ за квартиру
   const fd = nbFirstDisc(plan);
   const disc = fd.pct && p >= fd.from ? apt * p / 100 * fd.pct / 100 : 0;
