@@ -9844,6 +9844,21 @@ const nbFlatPlanFor = (u, meta) => {
   if(!f || !near(f)) return null;
   return {img:H.img, d:f.d, box:f.box, w:H.w || 0, h:H.h || 0};
 };
+// План этажа с контуром квартиры/помещения по номеру (как selection-public planFor):
+// Гефест (meta.unit_plans.floor_plans: «10IX2» / «18.10» → этаж, номер) — плюс план помещения с сайта (items «этаж-номер») как hq;
+// Удобний / Times (meta.unit_plans.pk_plans: «2-17-6», «оф.2-5-1» → ПК, этаж, стояк).
+const nbFloorPlanFor = (u, meta) => {
+  const up = meta?.unit_plans || {}; const no = String(u.unit_no || "").trim().replace(/^оф\.?\s*/i, "");
+  const pf = no.match(/^(\d)-(\d{1,3})-(\d{1,3})$/);
+  if(pf && Array.isArray(up.pk_plans)){ const fl = Number(pf[2]);
+    const fr = up.pk_plans.find(x => String(x?.pk) === pf[1] && Array.isArray(x.floors) && x.floors.includes(fl)); const f = fr?.flats?.[String(Number(pf[3]))];
+    return fr?.img && f?.d && Array.isArray(f.box) ? {img:String(fr.img).replace("{floor}", String(fl)), d:f.d, box:f.box, w:fr.w || 0, h:fr.h || 0} : null; }
+  const k = no.match(/^(\d+)(?:\.|[IVXLC]+)(\d+)$/);
+  if(k && up.floor_plans){ const fp = up.floor_plans[k[1]], f = fp?.flats?.[k[2]];
+    const hq = (up.items || []).find(x => x?.key === `${k[1]}-${k[2]}` && x.img)?.img;
+    if(fp?.img && f?.d && Array.isArray(f.box)) return {img:fp.img, d:f.d, box:f.box, w:fp.w || 0, h:fp.h || 0, ...(hq ? {hq} : {})}; }
+  return null;
+};
 // Сайты с отдельной картинкой планировки у каждой квартиры (Акварель-10: meta.site_plans.cards).
 // Порядок: точный номер («6.8.5») → та же секция и тот же номер на этаже с той же площадью (±1,5%)
 // → та же секция и ближайшая площадь (±1,5%). Иначе — без планировки с сайта.
@@ -9935,7 +9950,7 @@ function nbUnitToItem(u, source, vs, lang, {full=false, pos=null}={}){
   // чёткий план квартиры hq; floor_only — плана квартиры нет, показываем только этаж, без выреза)
   const bk = source.meta?.unit_plans?.by_key?.[u.unit_key];
   const bkPlan = bk?.img && bk.d && Array.isArray(bk.box) ? {img:bk.img, d:bk.d, box:bk.box, w:bk.w || 0, h:bk.h || 0, ...(bk.layout ? {hq:bk.layout} : bk.floor_only ? {floor_only:true} : {})} : null;
-  const flat_plan = hideP ? null : (nbFlatPlanFor(u, source.meta) || bkPlan);
+  const flat_plan = hideP ? null : (nbFlatPlanFor(u, source.meta) || bkPlan || nbFloorPlanFor(u, source.meta));
   const payment = nbPaymentFor(u, plan, vs, full);
   if(payment && renoM2){ const rv = nbPaymentFor(u, plan, vsReno, full);
     if(rv){ if(rv.full_reno != null){ rv.full = rv.full_reno; delete rv.full_reno; } payment.reno = rv; payment.reno_sum = Math.round(renoM2 * (Number(u.area) || 0)); payment.reno_m2 = renoM2; } }

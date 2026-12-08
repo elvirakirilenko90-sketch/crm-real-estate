@@ -98,7 +98,9 @@ function planFor(u: any, meta: any): { flat_plan?: any; layout?: string | null }
   const k = no.match(/^(\d+)(?:\.|[IVXLC]+)(\d+)$/);
   if (k && up.floor_plans) {
     const fp = up.floor_plans[k[1]]; const f = fp?.flats?.[k[2]];
-    if (fp?.img && f?.d && Array.isArray(f.box)) return { flat_plan: { img: fp.img, d: f.d, box: f.box, w: fp.w, h: fp.h } };
+    // план помещения с сайта застройщика (unit_plans.items, ключ «этаж-номер») — вкладка «Квартира/Приміщення», этаж — с контуром
+    const hq = (Array.isArray(up.items) ? up.items : []).find((x: any) => x?.key === `${k[1]}-${k[2]}` && x.img)?.img;
+    if (fp?.img && f?.d && Array.isArray(f.box)) return { flat_plan: { img: fp.img, d: f.d, box: f.box, w: fp.w, h: fp.h, ...(hq ? { hq } : {}) } };
   }
   const ex = (Array.isArray(up.exact) ? up.exact : []).filter((x: any) => x?.img && Array.isArray(x.nos) && x.sheet && reOk(x.sheet)?.test(String(u.unit_key || "")));
   if (ex.length) {
