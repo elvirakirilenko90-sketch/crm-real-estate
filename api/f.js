@@ -69,15 +69,22 @@ export default async function handler(req, res) {
     // в браузере показываем только картинки (кроме svg), видео, аудио и PDF; остальное — скачиванием
     const type = row.mime || f.headers.get("content-type") || "application/octet-stream";
     const inline = /^(image\/(?!svg)|video\/|audio\/|application\/pdf)/i.test(type);
-    res.setHeader("Content-Type", inline ? type : "application/octet-stream");
-    if (!inline) res.setHeader("Content-Security-Policy", "sandbox");
+    // 09.12.2026: документы Office / CSV / текст отдаём со своим типом (скачиванием) — иначе iPhone не открывает их
+    // («octet-stream» + sandbox: Safari показывает «Не удаётся открыть файл»). Они не исполняются в браузере.
+    const doc = !inline && /^(application\/(vnd\.openxmlformats-officedocument\.|vnd\.ms-|msword|vnd\.oasis\.opendocument\.|rtf|zip)|text\/(csv|plain))/i.test(type);
+    res.setHeader("Content-Type", inline || doc ? type : "application/octet-stream");
+    if (!inline && !doc) res.setHeader("Content-Security-Policy", "sandbox");
     res.setHeader("Accept-Ranges", "bytes");
     if (f.status === 206 && f.headers.get("content-range")) res.setHeader("Content-Range", f.headers.get("content-range"));
     const len = f.headers.get("content-length") || (f.status === 200 && g.result.file_size ? String(g.result.file_size) : "");
     if (len) res.setHeader("Content-Length", len);
     // целый файл кэшируем на CDN на год; кусок (206) не кэшируем на CDN, чтобы кусок не отдали вместо целого файла
     res.setHeader("Cache-Control", f.status === 206 ? "private, max-age=3600" : "public, max-age=31536000, s-maxage=31536000, immutable");
-    res.setHeader("Content-Disposition", `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(path.split("/").pop() || "file")}`);
+    // &n= — исходное имя файла (лента: «Актуальні ціни з 05.10.26.xlsx» вместо «129-0.xlsx»); расширение — как у файла в хранилище
+    const ext = (path.match(/\.[A-Za-z0-9]{1,6}$/) || [""])[0];
+    let nm = String(req.query.n || "").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").trim().slice(0, 150);
+    if (nm && ext && !nm.toLowerCase().endsWith(ext.toLowerCase())) nm += ext;
+    res.setHeader("Content-Disposition", `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(nm || path.split("/").pop() || "file")}`);
     Readable.fromWeb(f.body).pipe(res);
   } catch (e) {
     return res.redirect(302, fallback);

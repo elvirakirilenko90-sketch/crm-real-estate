@@ -1357,7 +1357,14 @@ function FeedPostSingle({post, onOpen, onDoubleTap}){
     <button className="igSound" onClick={e => { e.stopPropagation(); setMuted(m => !m); }} aria-label="sound">{muted ? "🔇" : "🔊"}</button>
     <button className="igExpand" onClick={e => { e.stopPropagation(); onOpen && onOpen({kind:"Видео", name:file, post}); }} aria-label="open">⤢</button>
   </div>;
-  if(kind.includes("файл") && isUrl) return <a className="igLink" href={file} target="_blank" rel="noopener noreferrer"><span>📄</span><section><b>{decodeURIComponent(file.split("/").pop() || "Файл").replace(/^\d+-[a-z0-9]+\./,"файл.")}</b><small>Открыть файл</small></section><i>›</i></a>;
+  if(kind.includes("файл") && isUrl){
+    // 09.12.2026: настоящее имя файла (раньше — «файл.xlsx»); для /api/f имя передаётся в ссылке (&n=), чтобы так же назывался скачанный файл
+    let shown = post.fileName || ""; try { shown = shown || decodeURIComponent(file.split(/[/=]/).pop() || ""); } catch {}
+    shown = shown.replace(/^\d+-[a-z0-9]+\./,"файл.") || "Файл";
+    const href = /\/api\/f\?/.test(file) && post.fileName && !/[?&]n=/.test(file) ? `${file}&n=${encodeURIComponent(post.fileName)}` : file;
+    const ext = (shown.match(/\.([a-z0-9]{2,5})$/i) || [])[1]?.toUpperCase();
+    return <a className="igLink" href={href} target="_blank" rel="noopener noreferrer"><span>📄</span><section><b>{shown}</b><small>{ext ? `${ext} · ` : ""}Открыть файл</small></section><i>›</i></a>;
+  }
   return <div className="igPad"><Media kind={post.kind} name={file} onOpen={onOpen}/></div>;
 }
 
@@ -12417,6 +12424,7 @@ export default function App(){
       text: row.content || row.title || "",
       kind: mediaType,
       file: mediaUrl,
+      fileName: media?.file_name || "", // исходное имя файла (для «Файл» в ленте)
       gallery,
       likes: row.likes_count || 0,
       comments
