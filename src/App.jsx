@@ -418,7 +418,7 @@ Object.assign(uiCalendar.uk, {"мес":"міс", "ПВ":"ПВ", "ПВ мин.":"
   "Клиентов у менеджера":"Клієнтів у менеджера", "Передать всю базу":"Передати всю базу", "Не удалось выгрузить базу":"Не вдалося вивантажити базу", "Не удалось передать базу":"Не вдалося передати базу",
   "Клиенты, объекты, запланированные события и сделки перейдут новому менеджеру. История сохранится.":"Клієнти, об'єкти, заплановані події та угоди перейдуть новому менеджеру. Історія збережеться.",
   "также перейдут его объекты, запланированные события и сделки":"також перейдуть його об'єкти, заплановані події та угоди",
-  "Все квартиры":"Усі квартири", "Все условия":"Усі умови", "макс. срок":"макс. строк", "кв.":"кв.", "Только 100% оплата":"Лише 100% оплата", "Рассрочка до":"Розстрочка до",
+  "Все квартиры":"Усі квартири", "Все условия":"Усі умови", "Скачать":"Завантажити", "Открыть файл":"Відкрити файл", "Открываем файл…":"Відкриваємо файл…", "Этот тип файла нельзя посмотреть в CRM — скачайте его.":"Цей тип файлу не можна переглянути в CRM — завантажте його.", "Не удалось открыть файл в CRM — скачайте его.":"Не вдалося відкрити файл у CRM — завантажте його.", "макс. срок":"макс. строк", "кв.":"кв.", "Только 100% оплата":"Лише 100% оплата", "Рассрочка до":"Розстрочка до",
   "Срок":"Строк", "есть только в секциях":"є лише в секціях",
   "Новостройки под клиента":"Новобудови під клієнта", "вариантов в":"варіантів у", "нет вариантов":"немає варіантів", "Условия клиента":"Умови клієнта",
   "В карточке нет условий оплаты — укажите первый взнос, платёж в месяц или бюджет":"У картці немає умов оплати — вкажіть перший внесок, платіж на місяць або бюджет",
@@ -1243,6 +1243,83 @@ function Home({leads=[], events=[], deals=[], currentProfile, role, lang, setPag
   </main>;
 }
 
+
+// ===== Просмотр файла прямо в CRM, без скачивания (09.12.2026): PDF — страницами, Excel/CSV — таблицей с листами, Word — текстом =====
+// Библиотеки грузятся с cdnjs только при первом открытии файла (в сборку не входят): pdf.js, SheetJS, mammoth.
+const FV_LIBS = {
+  pdf: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
+  pdfWorker: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js",
+  xlsx: "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js",
+  docx: "https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js",
+};
+const fvScripts = {};
+const fvLoad = (src) => fvScripts[src] ||= new Promise((ok, bad) => { const el = document.createElement("script"); el.src = src; el.async = true; el.onload = ok; el.onerror = () => { delete fvScripts[src]; bad(new Error("lib")); }; document.head.appendChild(el); });
+const fvKind = (name, url) => { const e = (String(name || "").match(/\.([a-z0-9]{2,5})$/i) || String(url || "").split("?")[0].match(/\.([a-z0-9]{2,5})$/i) || String(url || "").match(/\.([a-z0-9]{2,5})(?:&|$)/i) || [])[1]?.toLowerCase() || "";
+  return e === "pdf" ? "pdf" : /^(xlsx|xlsm|xls|csv|ods)$/.test(e) ? "xlsx" : e === "docx" ? "docx" : e; };
+function FeedFileViewer({url, name, lang, onClose}){
+  const kind = fvKind(name, url);
+  const box = useRef(null);
+  const [state,setState] = useState({loading:true, error:"", sheets:null, sheet:0, html:""});
+  const dl = /\/api\/f\?/.test(url) && name && !/[?&]n=/.test(url) ? `${url}&n=${encodeURIComponent(name)}` : url;
+  useEffect(() => {
+    const onKey = e => { if(e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow; document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
+  }, []);
+  useEffect(() => {
+    let dead = false;
+    (async () => {
+      try {
+        if(!["pdf","xlsx","docx"].includes(kind)) { setState(s => ({...s, loading:false, error:"type"})); return; }
+        const r = await fetch(url); if(!r.ok) throw new Error("http " + r.status);
+        const buf = await r.arrayBuffer(); if(dead) return;
+        if(kind === "pdf"){
+          await fvLoad(FV_LIBS.pdf); const pdfjs = window.pdfjsLib; pdfjs.GlobalWorkerOptions.workerSrc = FV_LIBS.pdfWorker;
+          const doc = await pdfjs.getDocument({data:new Uint8Array(buf)}).promise; if(dead) return;
+          setState(s => ({...s, loading:false}));
+          const host = box.current; if(!host) return; host.innerHTML = "";
+          const W = Math.min(host.clientWidth || 360, 1100), dpr = Math.min(2.5, window.devicePixelRatio || 1);
+          for(let i = 1; i <= Math.min(doc.numPages, 60) && !dead; i++){
+            const pg = await doc.getPage(i); const v0 = pg.getViewport({scale:1}); const vp = pg.getViewport({scale:W / v0.width * dpr});
+            const c = document.createElement("canvas"); c.width = vp.width; c.height = vp.height; c.style.width = "100%"; c.style.display = "block"; c.style.margin = "0 auto 10px"; c.style.background = "#fff"; c.style.boxShadow = "0 1px 4px rgba(0,0,0,.3)";
+            host.appendChild(c); await pg.render({canvasContext:c.getContext("2d"), viewport:vp}).promise;
+          }
+        } else if(kind === "xlsx"){
+          await fvLoad(FV_LIBS.xlsx); const X = window.XLSX;
+          const wb = X.read(new Uint8Array(buf), {type:"array"}); if(dead) return;
+          // значения ячеек экранирует сама библиотека; ссылки и формулы не выполняются
+          const sheets = wb.SheetNames.slice(0, 30).map(n => ({name:n, html:X.utils.sheet_to_html(wb.Sheets[n], {header:"", footer:""})}));
+          setState(s => ({...s, loading:false, sheets, sheet:0}));
+        } else {
+          await fvLoad(FV_LIBS.docx);
+          const res = await window.mammoth.convertToHtml({arrayBuffer:buf}); if(dead) return;
+          const t = document.createElement("template"); t.innerHTML = res.value || "";
+          t.content.querySelectorAll("script,iframe,object,embed").forEach(x => x.remove());
+          t.content.querySelectorAll("*").forEach(x => [...x.attributes].forEach(a => { if(/^on/i.test(a.name) || (/^(href|src)$/i.test(a.name) && /^\s*javascript:/i.test(a.value))) x.removeAttribute(a.name); }));
+          setState(s => ({...s, loading:false, html:t.innerHTML}));
+        }
+      } catch(e) { if(!dead) setState(s => ({...s, loading:false, error:String(e?.message || e)})); }
+    })();
+    return () => { dead = true; };
+  }, [url]);
+  const sh = state.sheets?.[state.sheet];
+  return createPortal(<div className="fvWrap" onMouseDown={e => { if(e.target === e.currentTarget) onClose(); }}>
+    <div className="fvBar">
+      <b title={name}>📄 {name || tr(lang,"Файл")}</b>
+      <a className="fvBtn" href={dl} target="_blank" rel="noopener noreferrer" download={name || true}>⬇ {tr(lang,"Скачать")}</a>
+      <button className="fvBtn" onClick={onClose} aria-label={tr(lang,"Закрыть")}>✕</button>
+    </div>
+    {state.sheets && state.sheets.length > 1 && <div className="fvTabs">{state.sheets.map((x,i) => <button key={i} className={cn(i === state.sheet && "on")} onClick={() => setState(s => ({...s, sheet:i}))}>{x.name}</button>)}</div>}
+    <div className="fvBody">
+      {state.loading && <p className="fvMsg">{tr(lang,"Открываем файл…")}</p>}
+      {state.error && <div className="fvMsg">{state.error === "type" ? tr(lang,"Этот тип файла нельзя посмотреть в CRM — скачайте его.") : tr(lang,"Не удалось открыть файл в CRM — скачайте его.")}<br/><a className="fvBtn" href={dl} target="_blank" rel="noopener noreferrer" download={name || true}>⬇ {tr(lang,"Скачать")}</a></div>}
+      {kind === "pdf" && <div ref={box} className="fvPdf"/>}
+      {sh && <div className="fvSheet" dangerouslySetInnerHTML={{__html:sh.html}}/>}
+      {state.html && <div className="fvDoc" dangerouslySetInnerHTML={{__html:state.html}}/>}
+    </div>
+  </div>, document.body);
+}
 // ===== Пост на весь экран: фото/видео крупно, рядом текст и комментарии. Клик по фото — натуральный размер =====
 function FeedLightbox({viewer, lang, onClose, onLike}){
   const [zoom,setZoom] = useState(false);
@@ -1310,11 +1387,11 @@ function FeedGallery({post, onOpen, onDoubleTap}){
 }
 
 // ===== Пост ленты в стиле Instagram (только внешний вид; логика — в Feed) =====
-function FeedPostMedia({post, onOpen, onDoubleTap}){
+function FeedPostMedia({post, lang, onOpen, onDoubleTap}){
   if((post.gallery || []).length > 1) return <FeedGallery post={post} onOpen={onOpen} onDoubleTap={onDoubleTap}/>;
-  return <FeedPostSingle post={post} onOpen={onOpen} onDoubleTap={onDoubleTap}/>;
+  return <FeedPostSingle post={post} lang={lang} onOpen={onOpen} onDoubleTap={onDoubleTap}/>;
 }
-function FeedPostSingle({post, onOpen, onDoubleTap}){
+function FeedPostSingle({post, lang, onOpen, onDoubleTap}){
   const file = post.file || "";
   const kind = String(post.kind || "").toLowerCase();
   const isUrl = /^https?:\/\//i.test(file);
@@ -1322,6 +1399,7 @@ function FeedPostSingle({post, onOpen, onDoubleTap}){
   const lastTap = useRef(0);
   const clickTimer = useRef(null);
   const [muted,setMuted] = useState(true);
+  const [fv,setFv] = useState(false);
   const isVideo = kind.includes("видео") && isUrl;
   const isPhoto = kind.includes("фото") && isUrl;
 
@@ -1363,7 +1441,11 @@ function FeedPostSingle({post, onOpen, onDoubleTap}){
     shown = shown.replace(/^\d+-[a-z0-9]+\./,"файл.") || "Файл";
     const href = /\/api\/f\?/.test(file) && post.fileName && !/[?&]n=/.test(file) ? `${file}&n=${encodeURIComponent(post.fileName)}` : file;
     const ext = (shown.match(/\.([a-z0-9]{2,5})$/i) || [])[1]?.toUpperCase();
-    return <a className="igLink" href={href} target="_blank" rel="noopener noreferrer"><span>📄</span><section><b>{shown}</b><small>{ext ? `${ext} · ` : ""}Открыть файл</small></section><i>›</i></a>;
+    // нажатие — просмотр прямо в CRM (PDF / Excel / Word), скачать — кнопкой в просмотре
+    return <>
+      <a className="igLink" href={href} target="_blank" rel="noopener noreferrer" onClick={e => { if(["pdf","xlsx","docx"].includes(fvKind(shown, file))){ e.preventDefault(); setFv(true); } }}><span>📄</span><section><b>{shown}</b><small>{ext ? `${ext} · ` : ""}{tr(lang,"Открыть файл")}</small></section><i>›</i></a>
+      {fv && <FeedFileViewer url={file} name={post.fileName || shown} lang={lang} onClose={() => setFv(false)}/>}
+    </>;
   }
   return <div className="igPad"><Media kind={post.kind} name={file} onOpen={onOpen}/></div>;
 }
@@ -1402,7 +1484,7 @@ function FeedPost({post, isTech, lang, onLike, onEdit, onDelete, onOpenMedia, co
     </header>
 
     {hasMedia ? <div className="igMediaWrap">
-      <FeedPostMedia post={post} onOpen={onOpenMedia} onDoubleTap={doubleTap}/>
+      <FeedPostMedia post={post} lang={lang} onOpen={onOpenMedia} onDoubleTap={doubleTap}/>
       {heart && <div className="igBigHeart">♥</div>}
     </div> : post.text && <div className="igTextCard" onDoubleClick={doubleTap}><p>{post.text}</p>{heart && <div className="igBigHeart">♥</div>}</div>}
 
