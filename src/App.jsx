@@ -418,7 +418,7 @@ Object.assign(uiCalendar.uk, {"мес":"міс", "ПВ":"ПВ", "ПВ мин.":"
   "Клиентов у менеджера":"Клієнтів у менеджера", "Передать всю базу":"Передати всю базу", "Не удалось выгрузить базу":"Не вдалося вивантажити базу", "Не удалось передать базу":"Не вдалося передати базу",
   "Клиенты, объекты, запланированные события и сделки перейдут новому менеджеру. История сохранится.":"Клієнти, об'єкти, заплановані події та угоди перейдуть новому менеджеру. Історія збережеться.",
   "также перейдут его объекты, запланированные события и сделки":"також перейдуть його об'єкти, заплановані події та угоди",
-  "Все квартиры":"Усі квартири", "Все условия":"Усі умови", "Скачать":"Завантажити", "Открыть файл":"Відкрити файл", "Открываем файл…":"Відкриваємо файл…", "Этот тип файла нельзя посмотреть в CRM — скачайте его.":"Цей тип файлу не можна переглянути в CRM — завантажте його.", "Не удалось открыть файл в CRM — скачайте его.":"Не вдалося відкрити файл у CRM — завантажте його.", "макс. срок":"макс. строк", "кв.":"кв.", "Только 100% оплата":"Лише 100% оплата", "Рассрочка до":"Розстрочка до",
+  "Все квартиры":"Усі квартири", "Все условия":"Усі умови", "Имя, телефон, сумма, ЖК…":"Ім'я, телефон, сума, ЖК…", "Все ЖК":"Усі ЖК", "Бюджет около":"Бюджет близько", "в заметке, запросе или уже отправляли квартиры":"у нотатці, запиті або вже надсилали квартири", "найдено":"знайдено", "Введите сумму":"Введіть суму", "Сумма":"Сума", "Скачать":"Завантажити", "Открыть файл":"Відкрити файл", "Открываем файл…":"Відкриваємо файл…", "Этот тип файла нельзя посмотреть в CRM — скачайте его.":"Цей тип файлу не можна переглянути в CRM — завантажте його.", "Не удалось открыть файл в CRM — скачайте его.":"Не вдалося відкрити файл у CRM — завантажте його.", "макс. срок":"макс. строк", "кв.":"кв.", "Только 100% оплата":"Лише 100% оплата", "Рассрочка до":"Розстрочка до",
   "Срок":"Строк", "есть только в секциях":"є лише в секціях",
   "Новостройки под клиента":"Новобудови під клієнта", "вариантов в":"варіантів у", "нет вариантов":"немає варіантів", "Условия клиента":"Умови клієнта",
   "В карточке нет условий оплаты — укажите первый взнос, платёж в месяц или бюджет":"У картці немає умов оплати — вкажіть перший внесок, платіж на місяць або бюджет",
@@ -2895,6 +2895,30 @@ function useLeadsViewSettings(me){
   return {s, update, saved, saveNamed, removeNamed, setAsDefaultForAll, reset};
 }
 
+// ===== Поиск клиентов по сумме и по ЖК (09.12.2026) =====
+// Сумма: «60000», «60 000», «60к», «$60k», «1.2м» → клиенты с бюджетом около этой суммы (±10%, не меньше ±$2 000; гривна/евро — в $).
+const lhAmountOf = (q) => { const t = String(q || "").toLowerCase().replace(/\s+/g, "").replace(/[$€₴]|usd|грн|uah/g, "");
+  const m = t.match(/^(\d+(?:[.,]\d+)?)(к|k|тыс|тис|м|m|млн)?$/); if(!m) return 0;
+  let n = Number(m[1].replace(",", ".")); if(/^(к|k|тыс|тис)$/.test(m[2] || "")) n *= 1000; if(/^(м|m|млн)$/.test(m[2] || "")) n *= 1e6;
+  return n >= 1000 ? n : 0; };
+const lhAmountHit = (x, n) => { if(!n) return false; const b = Number(x.budgetUsd) || 0, raw = Number(x.p.budget) || 0;
+  return raw === n || (b > 0 && Math.abs(b - n) <= Math.max(n * 0.1, 2000)); };
+// ЖК: название из «Новобудов» → шаблон для поиска в заметке/запросе клиента (разные написания: укр/рус, с дефисом или без)
+const lhNorm = (t) => String(t || "").toLowerCase().replace(/ё/g, "е").replace(/[іїи]/g, "и").replace(/[єэ]/g, "е").replace(/ґ/g, "г").replace(/['’`"«»]/g, "").replace(/([a-zа-я])\1+/g, "$1");
+const LH_ZK_EXTRA = {times:"times|таймс|таймз", "платон":"платон", "грінвіч":"гринв|greenw"};
+function lhZkRe(title){
+  const t = lhNorm(title).replace(/^жк\s+|\s+жк$/g, "").replace(/жк\s*/g, "").trim();
+  const extra = Object.entries(LH_ZK_EXTRA).find(([k]) => lhNorm(k) === t || t.includes(lhNorm(k)))?.[1];
+  const words = t.split(/[^a-zа-я0-9]+/).filter(Boolean); const num = (t.match(/\d+/) || [])[0];
+  const stem = (w) => w.slice(0, Math.max(4, Math.min(6, w.length - 1)));
+  const sig = words.filter(w => !/^\d+$/.test(w) && w.length >= 3);
+  let core;
+  if(num && sig[0]) core = `${stem(sig[0])}[a-zа-я]*[\\s\\-–№]*${num}(?!\\d)`;
+  else if(sig.length >= 3 && /^одес/.test(sig[0])) core = stem(sig[sig.length - 1]); // «Одеські Традиції Старосєнна» → «старос»
+  else if(sig.length >= 2 && /^одес/.test(sig[0])) core = /^сит/.test(sig[1]) ? `одес[a-zа-я]*\\s*${stem(sig[1])}` : stem(sig[1]); // «Одеса Сіті» / «Чайка»
+  else core = sig[0] ? stem(sig[0]) : t;
+  try { return new RegExp(extra ? `${core}|${extra}` : core, "i"); } catch { return null; }
+}
 function LeadsHub({leads, setLeads, onOpen, currentProfile, role, users, lang="ru", om}){
   const me = String(currentProfile?.email || "").toLowerCase();
   const isAdmin = ["Администратор директор","Администратор тех отдел"].includes(role);
@@ -2904,6 +2928,11 @@ function LeadsHub({leads, setLeads, onOpen, currentProfile, role, users, lang="r
   const [showSettings,setShowSettings] = useState(false); const [peek,setPeek] = useState(null); const [phone,setPhone] = useState(null);
   const [sel,setSel] = useState(new Set()); const [mobileStage,setMobileStage] = useState(null); const [limit,setLimit] = useState({});
   const [showF,setShowF] = useState(false);
+  // фильтр по ЖК: список ЖК из «Новобудов» + клиенты, которым уже отправляли квартиры этого ЖК (история «🏗 ЖК — …»)
+  const [zkF,setZkF] = useState("Все"); const [zkList,setZkList] = useState([]); const [zkSent,setZkSent] = useState(null);
+  useEffect(() => { supabase.from("nb_sources").select("id,title").eq("active", true).order("title").then(({data}) => setZkList((data||[]).filter(r => r.title))); }, []);
+  useEffect(() => { if(zkF === "Все" || zkSent) return;
+    supabase.from("lead_history").select("lead_id,text").ilike("text", "%🏗%").limit(5000).then(({data}) => setZkSent(data || [])); }, [zkF]);
   const [narrow,setNarrow] = useState(typeof window!=="undefined" && window.innerWidth < 760);
   useEffect(() => { const f = () => setNarrow(window.innerWidth < 760); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   const T = x => tr(lang, x);
@@ -2930,10 +2959,16 @@ function LeadsHub({leads, setLeads, onOpen, currentProfile, role, users, lang="r
   }), [leads, brief, newByLead, ordByLead]);
 
   const filtered = useMemo(() => { const q = search.trim().toLowerCase().replace(/\s+/g,"");
+    // поиск: имя, телефон, город, район, ЖК и заметка клиента; число — ещё и по сумме бюджета
+    const amount = lhAmountOf(search); const qn = lhNorm(q);
+    const zkRe = zkF !== "Все" ? lhZkRe(zkF) : null;
+    const zkLeads = zkF !== "Все" && zkSent ? new Set(zkSent.filter(h => String(h.text||"").includes(`🏗 ${zkF}`) || (zkRe && /🏗/.test(h.text) && String(h.text).split("\n").some(line => /🏗/.test(line) && zkRe.test(lhNorm(line.split("—")[0]))))).map(h => String(h.lead_id))) : null;
     return items.filter(x => (stageF === "Все" || lhCanon(x.l.status) === stageF) && (!isAdmin || mgrF === "Все" || x.l.manager_email === mgrF || x.l.manager === mgrF)
-      && (!q || `${x.l.name||""}${x.l.phone||""}${x.p.city||""}${x.p.district||""}`.toLowerCase().replace(/\s+/g,"").includes(q))
+      && (zkF === "Все" || (zkRe && zkRe.test(lhNorm(`${x.p.complex_name||""} ${x.l.notes||""}`))) || (zkLeads && zkLeads.has(String(x.l.id))))
+      && (!q || (amount && lhAmountHit(x, amount)) || `${x.l.name||""}${x.l.phone||""}${x.p.city||""}${x.p.district||""}`.toLowerCase().replace(/\s+/g,"").includes(q)
+        || (q.length >= 3 && !amount && lhNorm(`${x.p.complex_name||""} ${x.l.notes||""}`).replace(/\s+/g,"").includes(qn)))
       && (!quick || (quick==="fresh" && x.fresh) || (quick==="overdue" && x.overdue) || (quick==="noaction" && x.noAction) || (quick==="mine" && x.l.manager_email === me)));
-  }, [items, search, stageF, mgrF, quick, isAdmin, me]);
+  }, [items, search, stageF, mgrF, quick, isAdmin, me, zkF, zkSent]);
 
   const allStages = useMemo(() => [...stages, ...[...new Set(leads.map(l => lhCanon(l.status)).filter(st => st && !stages.includes(st)))]], [leads]);
   const managers = useMemo(() => [...new Map(leads.filter(l => l.manager_email || l.manager).map(l => [l.manager_email || l.manager, l.manager || l.manager_email])).entries()], [leads]);
@@ -3184,20 +3219,22 @@ function LeadsHub({leads, setLeads, onOpen, currentProfile, role, users, lang="r
       {visibleViews.map(([k,t]) => <button key={k} role="tab" aria-selected={s.view===k} onClick={()=>V.update({view:k})} className={cn("lhGold", s.view===k && "on")} style={{flex:"0 0 auto", minHeight:40, padding:"0 14px", borderRadius:12, cursor:"pointer", fontWeight:850}}>{T(t)}</button>)}
     </div>
     <div style={{display:"flex", gap:8, alignItems:"center", marginBottom:narrow&&!showF?10:12}} className="lhNoWrap">
-      <input className="input lhGoldBox" style={{flex:"1 1 220px", minWidth:0, width:narrow?"auto":undefined}} value={search} onChange={e=>setSearch(e.target.value)} placeholder={T("Имя, телефон, город, район…")}/>
-      {narrow && <McBtn tone={showF||stageF!=="Все"||mgrF!=="Все"?"dark":"plain"} className={cn("lhGold", showF && "on")} onClick={()=>setShowF(!showF)}>{T("Фильтры")}{stageF!=="Все"||mgrF!=="Все"?" •":""}</McBtn>}
+      <input className="input lhGoldBox" style={{flex:"1 1 220px", minWidth:0, width:narrow?"auto":undefined}} value={search} onChange={e=>setSearch(e.target.value)} placeholder={T("Имя, телефон, сумма, ЖК…")}/>
+      {narrow && <McBtn tone={showF||stageF!=="Все"||mgrF!=="Все"||zkF!=="Все"?"dark":"plain"} className={cn("lhGold", showF && "on")} onClick={()=>setShowF(!showF)}>{T("Фильтры")}{stageF!=="Все"||mgrF!=="Все"||zkF!=="Все"?" •":""}</McBtn>}
     </div>
     {(!narrow || showF) && <div style={{display:"flex", gap:8, flexWrap:"wrap", alignItems:"center", marginBottom:12}}>
       <select className="input lhGoldBox" style={{width:"auto"}} value={stageF} onChange={e=>setStageF(e.target.value)}><option value="Все">{T("Все этапы")}</option>{allStages.map(st => <option key={st} value={st}>{T(st)}</option>)}</select>
       {isAdmin && <select className="input lhGoldBox" style={{width:"auto", maxWidth:240}} value={mgrF} onChange={e=>setMgrF(e.target.value)}><option value="Все">{T("Все менеджеры")}</option>{managers.map(([k,n]) => <option key={k} value={k}>{n}</option>)}</select>}
+      {zkList.length > 0 && <select className="input lhGoldBox" style={{width:"auto", maxWidth:260}} value={zkF} onChange={e=>setZkF(e.target.value)} aria-label={T("ЖК")}><option value="Все">{T("Все ЖК")}</option>{zkList.map(z => <option key={z.id} value={z.title}>{z.title}</option>)}</select>}
     </div>}
+    {(lhAmountOf(search) > 0 || zkF !== "Все") && <p className="lhSub" style={{fontSize:13, margin:"-4px 0 10px"}}>{lhAmountOf(search) > 0 ? `${T("Бюджет около")} ${amMoney(lhAmountOf(search))} (±10%)` : ""}{lhAmountOf(search) > 0 && zkF !== "Все" ? " · " : ""}{zkF !== "Все" ? `${T("ЖК")}: ${zkF} — ${T("в заметке, запросе или уже отправляли квартиры")}` : ""} · {T("найдено")}: {filtered.length}</p>}
     <div className="lhNoWrap" style={{display:"flex", gap:6, marginBottom:14}}>
       {[["fresh","С новыми объектами","lime"],["overdue","Просрочено","red"],["noaction","Без действия","sun"],...(isAdmin?[["mine","Мои","blue"]]:[])].map(([k,t,c]) => { const n = items.filter(x => k==="fresh"?x.fresh:k==="overdue"?x.overdue:k==="noaction"?x.noAction:x.l.manager_email===me).length;
         return <button key={k} onClick={()=>setQuick(quick===k?"":k)} style={{minHeight:36, padding:"0 12px", borderRadius:999, cursor:"pointer", fontWeight:850, border:`1.5px solid ${MC[c].c}`, background:quick===k?MC[c].c:MC[c].bg, color:quick===k?(["lime","sun"].includes(c)?"#1a1a05":"#fff"):MC[c].ink}}>{T(t)} {n}</button>; })}
     </div>
     {views[s.view] ? views[s.view]() : kanban()}
     {showSettings && <LeadsViewSettings V={V} isAdmin={isAdmin} lang={lang} onClose={()=>setShowSettings(false)}/>}
-    {peek && <LeadPeek x={peek} lang={lang} om={om} onClose={()=>setPeek(null)} onOpenFull={tab=>openFull(peek.l, tab)} onCall={()=>setPhone(peek.l.phone)} onTask={()=>setNext(peek.l)} onStage={st=>{ moveTo(peek.l, st); setPeek({...peek, l:{...peek.l, status:st}}); }} stagesList={allStages}/>}
+    {peek && <LeadPeek x={peek} lang={lang} om={om} profile={currentProfile} onBudgetSaved={() => reloadBrief(true)} onClose={()=>setPeek(null)} onOpenFull={tab=>openFull(peek.l, tab)} onCall={()=>setPhone(peek.l.phone)} onTask={()=>setNext(peek.l)} onStage={st=>{ moveTo(peek.l, st); setPeek({...peek, l:{...peek.l, status:st}}); }} stagesList={allStages}/>}
     {phone && <Contact phone={phone} onClose={()=>setPhone(null)}/>}
   </main>;
 }
@@ -3246,8 +3283,17 @@ function LeadsViewSettings({V, isAdmin, lang="ru", onClose}){
 }
 
 // Быстрый просмотр клиента: боковая панель (компьютер) / шторка снизу (телефон), не уходя из списка
-function LeadPeek({x, lang="ru", om, onClose, onOpenFull, onCall, onTask, onStage, stagesList}){
+function LeadPeek({x, lang="ru", om, onClose, onOpenFull, onCall, onTask, onStage, stagesList, onBudgetSaved, profile}){
   const T = t => tr(lang, t); const [hist,setHist] = useState(null);
+  // «Бюджет» — менеджер сам вносит / меняет бюджет клиента (сохраняется в параметрах подбора lead_match_profiles; клиент не меняется)
+  const [bud,setBud] = useState(null); const [budText,setBudText] = useState(x.budgetText); const [budBusy,setBudBusy] = useState(false);
+  const saveBudget = async () => { const n = Number(String(bud.v).replace(/[^\d.]/g, "")); if(!n){ alert(T("Введите сумму")); return; }
+    setBudBusy(true);
+    await amEnsureProfile(x.l);
+    const {error} = await supabase.from("lead_match_profiles").update({budget:n, currency:bud.c, updated_at:new Date().toISOString()}).eq("lead_id", Number(x.l.id));
+    setBudBusy(false); if(error){ alert(error.message); return; }
+    addLeadHistory(x.l, "system", `${T("Бюджет")}: ${amMoney(n, bud.c)}`, profile);
+    setBudText(amMoney(n, bud.c)); setBud(null); onBudgetSaved && onBudgetSaved(); };
   useEffect(() => { let off = false; supabase.from("lead_history").select("kind,text,created_at,author_name").eq("lead_id", Number(x.l.id)).order("created_at",{ascending:false}).limit(5).then(({data}) => { if(!off) setHist(data||[]); }); return () => { off = true; }; }, [x.l.id]);
   const fresh = (om?.rows||[]).filter(r => String(r.lead_id)===String(x.l.id) && OM_OPEN.includes(r.status));
   const box = (bg, ink) => ({padding:"10px 12px", borderRadius:14, background:bg, color:ink});
@@ -3271,9 +3317,15 @@ function LeadPeek({x, lang="ru", om, onClose, onOpenFull, onCall, onTask, onStag
         <McBtn tone="dark" style={{background:"#F5C518", borderColor:"#F5C518", color:"#0b0b0c"}} onClick={()=>onOpenFull("question")}>❓ {T("Вопрос директору")}</McBtn>
       </div>
       <div style={{display:"grid", gridTemplateColumns:"repeat(2, minmax(0,1fr))", gap:8}}>
-        <div style={box(MC.blue.bg, MC.blue.ink)}><span style={{fontSize:12, display:"block"}}>{T("Бюджет")}</span><b style={{fontSize:18}}>{x.budgetText}</b></div>
+        <button type="button" onClick={() => setBud(bud ? null : {v:x.p.budget ? String(x.p.budget) : "", c:x.p.currency || "USD"})} style={{...box(MC.blue.bg, MC.blue.ink), border:0, textAlign:"left", cursor:"pointer", font:"inherit"}} aria-label={T("Бюджет")}>
+          <span style={{fontSize:12, display:"block"}}>💰 {T("Бюджет")} ✎</span><b style={{fontSize:18}}>{budText}</b></button>
         <div style={box(x.overdue?MC.red.bg:x.noAction?MC.sun.bg:MC.yellow.bg, x.overdue?MC.red.ink:x.noAction?MC.sun.ink:MC.yellow.ink)}><span style={{fontSize:12, display:"block"}}>{T("Следующее действие")}</span><b>{x.next ? lhDate(x.next, lang) : T("не запланировано")}</b></div>
       </div>
+      {bud && <div style={{display:"grid", gridTemplateColumns:"1fr auto auto", gap:8, alignItems:"center"}}>
+        <input className="input" inputMode="numeric" autoFocus placeholder={T("Сумма")} value={bud.v} onChange={e => setBud({...bud, v:e.target.value})} onKeyDown={e => { if(e.key === "Enter") saveBudget(); }}/>
+        <select className="input" style={{width:"auto"}} value={bud.c} onChange={e => setBud({...bud, c:e.target.value})}><option>USD</option><option>UAH</option><option>EUR</option></select>
+        <McBtn tone="dark" disabled={budBusy} onClick={saveBudget}>{budBusy ? "…" : T("Сохранить")}</McBtn>
+      </div>}
       <div><b className="lhSub" style={{fontSize:13}}>{T("Запрос")}</b><p style={{margin:"4px 0 0"}}>{[x.p.property_type, x.p.deal_type, x.p.city, x.p.district, x.p.rooms_min && `${x.p.rooms_min} ${T("комн.")}`, x.payText && T(x.payText), x.firstText && `${T("взнос")} ${x.firstText}`].filter(Boolean).join(" · ") || "—"}</p>
         {x.l.notes && <p className="lhSub" style={{margin:"6px 0 0", fontSize:13, whiteSpace:"pre-line", maxHeight:120, overflow:"auto"}}>{String(x.l.notes).replace(/^Ответственный менеджер:.*\n?/,"")}</p>}</div>
       <div><b className="lhSub" style={{fontSize:13}}>{T("Последние коммуникации")}</b>
