@@ -713,9 +713,8 @@ input,select,textarea{max-width:100%;box-sizing:border-box;font-size:16px}
 .fvPdf{max-width:1100px;margin:0 auto}
 .fvMsg{color:#ddd;text-align:center;margin:40px 12px;line-height:1.8}
 .fvSheet{background:#fff;color:#111;display:inline-block;min-width:100%}
-.fvSheet table{border-collapse:collapse;font-size:12px}
-.fvSheet td{border:1px solid #d6d6d6;padding:4px 6px;white-space:nowrap;vertical-align:top}
-.fvSheet tr:first-child td{background:#f3f3f3;font-weight:700}
+.fvSheet table{border-collapse:collapse;font-size:13px;table-layout:fixed;font-family:Calibri,Arial,sans-serif}
+.fvSheet td{border:1px solid #c8c8c8;padding:3px 6px;white-space:pre-wrap;word-break:break-word;vertical-align:middle;text-align:center;overflow:hidden}
 .fvDoc{background:#fff;color:#111;max-width:860px;margin:0 auto;padding:20px;border-radius:8px;line-height:1.5;font-size:15px}
 .fvDoc img{max-width:100%}
 .fvDoc table{border-collapse:collapse}.fvDoc td{border:1px solid #ccc;padding:4px}

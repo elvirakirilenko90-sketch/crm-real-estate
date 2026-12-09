@@ -1256,6 +1256,32 @@ const fvScripts = {};
 const fvLoad = (src) => fvScripts[src] ||= new Promise((ok, bad) => { const el = document.createElement("script"); el.src = src; el.async = true; el.onload = ok; el.onerror = () => { delete fvScripts[src]; bad(new Error("lib")); }; document.head.appendChild(el); });
 const fvKind = (name, url) => { const e = (String(name || "").match(/\.([a-z0-9]{2,5})$/i) || String(url || "").split("?")[0].match(/\.([a-z0-9]{2,5})$/i) || String(url || "").match(/\.([a-z0-9]{2,5})(?:&|$)/i) || [])[1]?.toLowerCase() || "";
   return e === "pdf" ? "pdf" : /^(xlsx|xlsm|xls|csv|ods)$/.test(e) ? "xlsx" : e === "docx" ? "docx" : e; };
+// Лист Excel как в Excel: объединённые ячейки, заливка ячеек, ширина колонок и высота строк, числа в формате файла
+const fvEsc = (t) => String(t ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function fvSheetHtml(X, ws){
+  if(!ws || !ws["!ref"]) return "<p style='padding:12px'>—</p>";
+  const rg = X.utils.decode_range(ws["!ref"]);
+  const R1 = Math.min(rg.e.r, rg.s.r + 1500), C1 = Math.min(rg.e.c, rg.s.c + 60);
+  const merges = ws["!merges"] || []; const skip = new Set(); const span = {};
+  for(const m of merges){ span[`${m.s.r}:${m.s.c}`] = [m.e.r - m.s.r + 1, m.e.c - m.s.c + 1];
+    for(let r = m.s.r; r <= m.e.r; r++) for(let c = m.s.c; c <= m.e.c; c++) if(r !== m.s.r || c !== m.s.c) skip.add(`${r}:${c}`); }
+  const cols = ws["!cols"] || [], rows = ws["!rows"] || [];
+  const colW = (c) => { const x = cols[c]; const w = x ? (x.wpx || (x.wch ? x.wch * 7 + 5 : 0) || (x.width ? x.width * 7 : 0)) : 0; return Math.max(40, Math.round(w || 80)); };
+  let h = "<table><colgroup>"; for(let c = rg.s.c; c <= C1; c++) h += `<col style="width:${colW(c)}px">`; h += "</colgroup>";
+  for(let r = rg.s.r; r <= R1; r++){
+    const hp = rows[r]?.hpx || (rows[r]?.hpt ? rows[r].hpt * 4 / 3 : 0);
+    h += `<tr${hp ? ` style="height:${Math.round(hp)}px"` : ""}>`;
+    for(let c = rg.s.c; c <= C1; c++){
+      const k = `${r}:${c}`; if(skip.has(k)) continue;
+      const cell = ws[X.utils.encode_cell({r, c})]; const sp = span[k];
+      const st = cell?.s; const bg = st?.fgColor?.rgb && (!st.patternType || st.patternType === "solid") ? String(st.fgColor.rgb).slice(-6) : "";
+      const txt = cell ? (cell.w ?? (cell.v instanceof Date ? cell.v.toLocaleDateString() : cell.v)) : "";
+      h += `<td${sp ? `${sp[0] > 1 ? ` rowspan="${sp[0]}"` : ""}${sp[1] > 1 ? ` colspan="${sp[1]}"` : ""}` : ""} style="${bg && /^[0-9A-Fa-f]{6}$/.test(bg) ? `background:#${bg};` : ""}">${fvEsc(txt)}</td>`;
+    }
+    h += "</tr>";
+  }
+  return h + "</table>";
+}
 function FeedFileViewer({url, name, lang, onClose}){
   const kind = fvKind(name, url);
   const box = useRef(null);
@@ -1272,8 +1298,15 @@ function FeedFileViewer({url, name, lang, onClose}){
     (async () => {
       try {
         if(!["pdf","xlsx","docx"].includes(kind)) { setState(s => ({...s, loading:false, error:"type"})); return; }
-        const r = await fetch(url); if(!r.ok) throw new Error("http " + r.status);
-        const buf = await r.arrayBuffer(); if(dead) return;
+        // файл из Telegram иногда отдаётся не с первого раза — повторяем; ответ-ошибка (JSON/HTML) — тоже повтор
+        let buf = null;
+        for(let i = 0; i < 4 && !buf && !dead; i++){
+          if(i) await new Promise(ok => setTimeout(ok, 1200 * i));
+          const r = await fetch(i ? `${url}${url.includes("?") ? "&" : "?"}r=${Date.now()}` : url).catch(() => null);
+          const ct = r?.headers.get("content-type") || "";
+          if(r && r.ok && !/json|html/i.test(ct)) buf = await r.arrayBuffer();
+        }
+        if(!buf) throw new Error("load"); if(dead) return;
         if(kind === "pdf"){
           await fvLoad(FV_LIBS.pdf); const pdfjs = window.pdfjsLib; pdfjs.GlobalWorkerOptions.workerSrc = FV_LIBS.pdfWorker;
           const doc = await pdfjs.getDocument({data:new Uint8Array(buf)}).promise; if(dead) return;
@@ -1287,9 +1320,9 @@ function FeedFileViewer({url, name, lang, onClose}){
           }
         } else if(kind === "xlsx"){
           await fvLoad(FV_LIBS.xlsx); const X = window.XLSX;
-          const wb = X.read(new Uint8Array(buf), {type:"array"}); if(dead) return;
+          const wb = X.read(new Uint8Array(buf), {type:"array", cellStyles:true}); if(dead) return;
           // значения ячеек экранирует сама библиотека; ссылки и формулы не выполняются
-          const sheets = wb.SheetNames.slice(0, 30).map(n => ({name:n, html:X.utils.sheet_to_html(wb.Sheets[n], {header:"", footer:""})}));
+          const sheets = wb.SheetNames.slice(0, 30).map(n => ({name:n, html:fvSheetHtml(X, wb.Sheets[n])}));
           setState(s => ({...s, loading:false, sheets, sheet:0}));
         } else {
           await fvLoad(FV_LIBS.docx);

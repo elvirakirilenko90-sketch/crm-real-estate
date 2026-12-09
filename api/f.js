@@ -34,6 +34,15 @@ async function fromDrive(id, res) {
   return true;
 }
 
+// 09.12.2026: файл есть в Telegram, но Telegram не ответил — на Supabase отправляем, только если копия там ещё есть
+// (после очистки её нет, и вместо файла открывался JSON «Object not found»); иначе 503 — браузер / просмотр в CRM повторит.
+async function toFallback(res, fallback) {
+  const h = await fetch(fallback, { method: "HEAD" }).catch(() => null);
+  if (h && h.ok) return res.redirect(302, fallback);
+  res.setHeader("Retry-After", "2"); res.setHeader("Cache-Control", "no-store");
+  return res.status(503).send("Файл временно недоступен — обновите страницу через пару секунд.");
+}
+
 export default async function handler(req, res) {
   // картинки собираются в PDF через canvas (crossOrigin) — разрешаем чтение с любого адреса
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -56,7 +65,7 @@ export default async function handler(req, res) {
       if (g?.ok) break;
       await new Promise((r) => setTimeout(r, Math.min(5, Number(g?.parameters?.retry_after) || 1) * 1000));
     }
-    if (!g?.ok) { if (drive && await fromDrive(drive, res)) return; return res.redirect(302, fallback); }
+    if (!g?.ok) { if (drive && await fromDrive(drive, res)) return; return await toFallback(res, fallback); }
     // видео на iPhone (Safari) просит файл кусками (Range) — передаём запрос куска в Telegram и отдаём 206
     const range = req.headers.range;
     let f = null;
@@ -64,7 +73,7 @@ export default async function handler(req, res) {
       if (i) await new Promise((r) => setTimeout(r, 800 * i));
       f = await fetch(`https://api.telegram.org/file/bot${TOKEN}/${g.result.file_path}`, range ? { headers: { Range: range } } : {}).catch(() => null);
     }
-    if (!f || !(f.ok || f.status === 206) || !f.body) { if (drive && await fromDrive(drive, res)) return; return res.redirect(302, fallback); }
+    if (!f || !(f.ok || f.status === 206) || !f.body) { if (drive && await fromDrive(drive, res)) return; return await toFallback(res, fallback); }
     res.status(f.status);
     // в браузере показываем только картинки (кроме svg), видео, аудио и PDF; остальное — скачиванием
     const type = row.mime || f.headers.get("content-type") || "application/octet-stream";
