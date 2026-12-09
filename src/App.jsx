@@ -418,7 +418,7 @@ Object.assign(uiCalendar.uk, {"мес":"міс", "ПВ":"ПВ", "ПВ мин.":"
   "Клиентов у менеджера":"Клієнтів у менеджера", "Передать всю базу":"Передати всю базу", "Не удалось выгрузить базу":"Не вдалося вивантажити базу", "Не удалось передать базу":"Не вдалося передати базу",
   "Клиенты, объекты, запланированные события и сделки перейдут новому менеджеру. История сохранится.":"Клієнти, об'єкти, заплановані події та угоди перейдуть новому менеджеру. Історія збережеться.",
   "также перейдут его объекты, запланированные события и сделки":"також перейдуть його об'єкти, заплановані події та угоди",
-  "Все квартиры":"Усі квартири", "Все условия":"Усі умови", "Имя, телефон, сумма, ЖК…":"Ім'я, телефон, сума, ЖК…", "Все ЖК":"Усі ЖК", "Бюджет около":"Бюджет близько", "в заметке, запросе или уже отправляли квартиры":"у нотатці, запиті або вже надсилали квартири", "найдено":"знайдено", "Введите сумму":"Введіть суму", "Сумма":"Сума", "Скачать":"Завантажити", "Открыть файл":"Відкрити файл", "Открываем файл…":"Відкриваємо файл…", "Этот тип файла нельзя посмотреть в CRM — скачайте его.":"Цей тип файлу не можна переглянути в CRM — завантажте його.", "Не удалось открыть файл в CRM — скачайте его.":"Не вдалося відкрити файл у CRM — завантажте його.", "макс. срок":"макс. строк", "кв.":"кв.", "Только 100% оплата":"Лише 100% оплата", "Рассрочка до":"Розстрочка до",
+  "Все квартиры":"Усі квартири", "Все условия":"Усі умови", "Имя, телефон, сумма, ЖК…":"Ім'я, телефон, сума, ЖК…", "Все ЖК":"Усі ЖК", "Все найденные":"Усі знайдені", "из описания":"з опису", "Бюджет около":"Бюджет близько", "в заметке, запросе или уже отправляли квартиры":"у нотатці, запиті або вже надсилали квартири", "найдено":"знайдено", "Введите сумму":"Введіть суму", "Сумма":"Сума", "Скачать":"Завантажити", "Открыть файл":"Відкрити файл", "Открываем файл…":"Відкриваємо файл…", "Этот тип файла нельзя посмотреть в CRM — скачайте его.":"Цей тип файлу не можна переглянути в CRM — завантажте його.", "Не удалось открыть файл в CRM — скачайте его.":"Не вдалося відкрити файл у CRM — завантажте його.", "макс. срок":"макс. строк", "кв.":"кв.", "Только 100% оплата":"Лише 100% оплата", "Рассрочка до":"Розстрочка до",
   "Срок":"Строк", "есть только в секциях":"є лише в секціях",
   "Новостройки под клиента":"Новобудови під клієнта", "вариантов в":"варіантів у", "нет вариантов":"немає варіантів", "Условия клиента":"Умови клієнта",
   "В карточке нет условий оплаты — укажите первый взнос, платёж в месяц или бюджет":"У картці немає умов оплати — вкажіть перший внесок, платіж на місяць або бюджет",
@@ -2967,6 +2967,7 @@ function LeadsHub({leads, setLeads, onOpen, currentProfile, role, users, lang="r
   useEffect(() => { supabase.from("nb_sources").select("id,title").eq("active", true).order("title").then(({data}) => setZkList((data||[]).filter(r => r.title))); }, []);
   useEffect(() => { if(zkF === "Все" || zkSent) return;
     supabase.from("lead_history").select("lead_id,text").ilike("text", "%🏗%").limit(5000).then(({data}) => setZkSent(data || [])); }, [zkF]);
+  useEffect(() => { if(search.trim() || zkF !== "Все") setMobileStage(null); }, [search, zkF]);
   const [narrow,setNarrow] = useState(typeof window!=="undefined" && window.innerWidth < 760);
   useEffect(() => { const f = () => setNarrow(window.innerWidth < 760); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   const T = x => tr(lang, x);
@@ -3048,35 +3049,39 @@ function LeadsHub({leads, setLeads, onOpen, currentProfile, role, users, lang="r
   const frame = x => s.colors && x.state ? {border:`2px solid ${LH_STATE[x.state][0]}`} : {border:"1px solid var(--line, #27272a)"};
 
   // --- карточка канбана ---
-  const KCard = ({x}) => <div className="lhKCard" draggable={!narrow} onDragStart={e=>e.dataTransfer.setData("leadId", String(x.l.id))} onClick={()=>setPeek(x)}
+  const KCard = ({x, st}) => <div className="lhKCard" draggable={!narrow} onDragStart={e=>e.dataTransfer.setData("leadId", String(x.l.id))} onClick={()=>setPeek(x)}
     style={{borderRadius:16, padding:s.density==="dense"?8:12, background:"var(--card, #17171a)", cursor:"pointer", display:"grid", gap:s.density==="dense"?4:8, ...frame(x)}}>
     <div style={{display:"flex", gap:10, alignItems:"center"}}><Avatar x={x} size={s.density==="dense"?30:40}/>
       <div style={{flex:1, minWidth:0}}><b style={{display:"block", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{x.l.name || T("Без имени")}</b>
-        {x.state && s.colors && <span className="lhStateTxt" style={{fontSize:12, fontWeight:800, color:LH_STATE[x.state][0]}}>{T(LH_STATE[x.state][1])}</span>}</div>
+        {x.state && s.colors && <span className="lhStateTxt" style={{fontSize:12, fontWeight:800, color:LH_STATE[x.state][0]}}>{T(LH_STATE[x.state][1])}</span>}
+        {st === "__all" && <span style={{fontSize:12, fontWeight:800, opacity:.75, display:"block"}}>{T("Этап")}: {T(lhCanon(x.l.status))}</span>}</div>
     </div>
+    {!x.p.budget && lhAmountOf(search) > 0 && lhNoteAmounts(x.l.notes).length > 0 && <span style={{fontSize:13, fontWeight:800, color:MC.blue.c}}>💰 {T("из описания")}: {lhNoteAmounts(x.l.notes).map(([a,b]) => a === b ? amMoney(Math.round(a)) : `${amMoney(Math.round(a))}–${amMoney(Math.round(b))}`).join(", ")}</span>}
     <div className="lhFields" style={{display:"flex", flexWrap:"wrap", gap:"4px 10px", fontSize:13}}>{s.fields.slice(0,8).map(k => field(x,k))}</div>
     {s.density !== "dense" && <QuickBtns x={x}/>}
   </div>;
 
   // ===== виды =====
   const kanban = () => { const cols = stageF === "Все" ? allStages : [stageF];
-    const colStats = st => { const list = filtered.filter(x => lhCanon(x.l.status) === st); return {list, overdue:list.filter(x=>x.overdue).length, noAct:list.filter(x=>x.noAction).length, sum:list.reduce((a,x)=>a+(x.budgetUsd||0),0)}; };
+    const colStats = st => { const list = st === "__all" ? filtered : filtered.filter(x => lhCanon(x.l.status) === st); return {list, overdue:list.filter(x=>x.overdue).length, noAct:list.filter(x=>x.noAction).length, sum:list.reduce((a,x)=>a+(x.budgetUsd||0),0)}; };
     const Col = ({st}) => { const c = colStats(st); const lim = limit[st] || 30;
       return <section className="lhCol" onDragOver={e=>e.preventDefault()} onDrop={e=>{ const id = e.dataTransfer.getData("leadId"); const lead = leads.find(l => String(l.id) === id); if(lead && lhCanon(lead.status) !== st) moveTo(lead, st); }}
         style={{flex:narrow?"1 1 auto":"0 0 320px", minWidth:0, display:"grid", gap:10, alignContent:"start"}}>
         <div className="lhColHead" style={{padding:"12px 14px", borderRadius:16, background:"#F5C518", color:"#1a1a05", border:"2px solid #CA9A04", boxShadow:"0 6px 18px rgba(245,197,24,.25)", display:"grid", gap:6}}>
-          <div style={{display:"flex", alignItems:"center", gap:8}}><b style={{flex:1, fontSize:16, fontWeight:900, color:"#1a1a05"}}>{T(st)}</b><span className="lhCount" style={{background:"#1a1a05", color:"#F5C518"}}>{c.list.length}</span></div>
+          <div style={{display:"flex", alignItems:"center", gap:8}}><b style={{flex:1, fontSize:16, fontWeight:900, color:"#1a1a05"}}>{st === "__all" ? T("Все найденные") : T(st)}</b><span className="lhCount" style={{background:"#1a1a05", color:"#F5C518"}}>{c.list.length}</span></div>
           <div style={{display:"flex", gap:6, flexWrap:"wrap", fontSize:12, fontWeight:800}}>
             {c.overdue>0 && <McPill k="red">⚠ {c.overdue} {T("просрочено")}</McPill>}
             {c.noAct>0 && <McPill k="sun">{c.noAct} {T("без действия")}</McPill>}
             {c.sum>0 && <McPill k="blue">{amMoney(c.sum)}</McPill>}
           </div></div>
-        {c.list.slice(0, lim).map(x => <KCard key={x.l.id} x={x}/>)}
+        {c.list.slice(0, lim).map(x => <KCard key={x.l.id} x={x} st={st}/>)}
         {c.list.length > lim && <McBtn tone="plain" onClick={()=>setLimit({...limit, [st]:lim+30})}>{T("Показать ещё")} {Math.min(30, c.list.length-lim)}</McBtn>}
       </section>; };
-    if(narrow){ const cur = mobileStage && cols.includes(mobileStage) ? mobileStage : (cols.find(st => filtered.some(x => lhCanon(x.l.status) === st)) || cols[0]);
+    if(narrow){ // при поиске на телефоне — вкладка «Все найденные» со всеми этапами (раньше клиент в «Отказ»/«Отложили» прятался в другой вкладке)
+      const searching = !!search.trim() || zkF !== "Все";
+      const cur = mobileStage === "__all" && searching ? "__all" : mobileStage && cols.includes(mobileStage) ? mobileStage : searching ? "__all" : (cols.find(st => filtered.some(x => lhCanon(x.l.status) === st)) || cols[0]);
       return <div style={{display:"grid", gap:10}}>
-        <div className="lhStageTabs lhNoWrap" style={{display:"flex", gap:6, paddingBottom:4}}>{cols.map(st => { const c = colStats(st); return <button key={st} onClick={()=>setMobileStage(st)} className={cn("lhTab lhGold", st===cur && "on")}
+        <div className="lhStageTabs lhNoWrap" style={{display:"flex", gap:6, paddingBottom:4}}>{searching && <button onClick={()=>setMobileStage("__all")} className={cn("lhTab lhGold", cur==="__all" && "on")} style={{flex:"0 0 auto", minHeight:40, padding:"0 12px", borderRadius:12, fontWeight:800}}>{T("Все найденные")} {filtered.length}</button>}{cols.map(st => { const c = colStats(st); return <button key={st} onClick={()=>setMobileStage(st)} className={cn("lhTab lhGold", st===cur && "on")}
           style={{flex:"0 0 auto", minHeight:40, padding:"0 12px", borderRadius:12, fontWeight:800, boxShadow:c.overdue?`inset 0 -3px 0 ${MC.red.c}`:"none"}}>{T(st)} {c.list.length}</button>; })}</div>
         <Col st={cur}/>
         <small className="muted">{T("Сменить этап на телефоне: откройте клиента → «Этап»")}</small>
@@ -3261,7 +3266,7 @@ function LeadsHub({leads, setLeads, onOpen, currentProfile, role, users, lang="r
       {isAdmin && <select className="input lhGoldBox" style={{width:"auto", maxWidth:240}} value={mgrF} onChange={e=>setMgrF(e.target.value)}><option value="Все">{T("Все менеджеры")}</option>{managers.map(([k,n]) => <option key={k} value={k}>{n}</option>)}</select>}
       {zkList.length > 0 && <select className="input lhGoldBox" style={{width:"auto", maxWidth:260}} value={zkF} onChange={e=>setZkF(e.target.value)} aria-label={T("ЖК")}><option value="Все">{T("Все ЖК")}</option>{zkList.map(z => <option key={z.id} value={z.title}>{z.title}</option>)}</select>}
     </div>}
-    {(lhAmountOf(search) > 0 || zkF !== "Все") && <p className="lhSub" style={{fontSize:13, margin:"-4px 0 10px"}}>{lhAmountOf(search) > 0 ? `${T("Бюджет около")} ${amMoney(lhAmountOf(search))} (±10%)` : ""}{lhAmountOf(search) > 0 && zkF !== "Все" ? " · " : ""}{zkF !== "Все" ? `${T("ЖК")}: ${zkF} — ${T("в заметке, запросе или уже отправляли квартиры")}` : ""} · {T("найдено")}: {filtered.length}</p>}
+    {(search.trim() || zkF !== "Все") && <p className="lhSub" style={{fontSize:13, margin:"-4px 0 10px"}}>{lhAmountOf(search) > 0 ? `${T("Бюджет около")} ${amMoney(lhAmountOf(search))} (±10%)` : ""}{lhAmountOf(search) > 0 && zkF !== "Все" ? " · " : ""}{zkF !== "Все" ? `${T("ЖК")}: ${zkF} — ${T("в заметке, запросе или уже отправляли квартиры")}` : ""}{lhAmountOf(search) > 0 || zkF !== "Все" ? " · " : ""}{T("найдено")}: {filtered.length}{(() => { const c = {}; filtered.forEach(x => { const st = lhCanon(x.l.status); c[st] = (c[st]||0) + 1; }); const parts = Object.entries(c); return parts.length > 1 ? ` (${parts.map(([st,n]) => `${T(st)} ${n}`).join(", ")})` : parts.length === 1 ? ` (${T(parts[0][0])})` : ""; })()}</p>}
     <div className="lhNoWrap" style={{display:"flex", gap:6, marginBottom:14}}>
       {[["fresh","С новыми объектами","lime"],["overdue","Просрочено","red"],["noaction","Без действия","sun"],...(isAdmin?[["mine","Мои","blue"]]:[])].map(([k,t,c]) => { const n = items.filter(x => k==="fresh"?x.fresh:k==="overdue"?x.overdue:k==="noaction"?x.noAction:x.l.manager_email===me).length;
         return <button key={k} onClick={()=>setQuick(quick===k?"":k)} style={{minHeight:36, padding:"0 12px", borderRadius:999, cursor:"pointer", fontWeight:850, border:`1.5px solid ${MC[c].c}`, background:quick===k?MC[c].c:MC[c].bg, color:quick===k?(["lime","sun"].includes(c)?"#1a1a05":"#fff"):MC[c].ink}}>{T(t)} {n}</button>; })}
