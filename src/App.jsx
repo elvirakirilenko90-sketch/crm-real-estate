@@ -418,7 +418,7 @@ Object.assign(uiCalendar.uk, {"мес":"міс", "ПВ":"ПВ", "ПВ мин.":"
   "Клиентов у менеджера":"Клієнтів у менеджера", "Передать всю базу":"Передати всю базу", "Не удалось выгрузить базу":"Не вдалося вивантажити базу", "Не удалось передать базу":"Не вдалося передати базу",
   "Клиенты, объекты, запланированные события и сделки перейдут новому менеджеру. История сохранится.":"Клієнти, об'єкти, заплановані події та угоди перейдуть новому менеджеру. Історія збережеться.",
   "также перейдут его объекты, запланированные события и сделки":"також перейдуть його об'єкти, заплановані події та угоди",
-  "Все квартиры":"Усі квартири", "Все условия":"Усі умови", "Имя, телефон, сумма, ЖК…":"Ім'я, телефон, сума, ЖК…", "Все ЖК":"Усі ЖК", "Все найденные":"Усі знайдені", "из описания":"з опису", "Бюджет около":"Бюджет близько", "в заметке, запросе или уже отправляли квартиры":"у нотатці, запиті або вже надсилали квартири", "найдено":"знайдено", "Введите сумму":"Введіть суму", "Сумма":"Сума", "Скачать":"Завантажити", "Открыть файл":"Відкрити файл", "Открываем файл…":"Відкриваємо файл…", "Этот тип файла нельзя посмотреть в CRM — скачайте его.":"Цей тип файлу не можна переглянути в CRM — завантажте його.", "Не удалось открыть файл в CRM — скачайте его.":"Не вдалося відкрити файл у CRM — завантажте його.", "макс. срок":"макс. строк", "кв.":"кв.", "Только 100% оплата":"Лише 100% оплата", "Рассрочка до":"Розстрочка до",
+  "Все квартиры":"Усі квартири", "Все условия":"Усі умови", "Имя, телефон, сумма, ЖК…":"Ім'я, телефон, сума, ЖК…", "Все ЖК":"Усі ЖК", "Через 2 дня":"Через 2 дні", "Через 3 дня":"Через 3 дні", "Через неделю":"Через тиждень", "День":"День", "Убрать":"Прибрати", "Назначить дату и время":"Призначити дату й час", "Перенести":"Перенести", "Назначить":"Призначити", "Следующее действие для выбранных":"Наступна дія для вибраних", "Все найденные":"Усі знайдені", "из описания":"з опису", "Бюджет около":"Бюджет близько", "в заметке, запросе или уже отправляли квартиры":"у нотатці, запиті або вже надсилали квартири", "найдено":"знайдено", "Введите сумму":"Введіть суму", "Сумма":"Сума", "Скачать":"Завантажити", "Открыть файл":"Відкрити файл", "Открываем файл…":"Відкриваємо файл…", "Этот тип файла нельзя посмотреть в CRM — скачайте его.":"Цей тип файлу не можна переглянути в CRM — завантажте його.", "Не удалось открыть файл в CRM — скачайте его.":"Не вдалося відкрити файл у CRM — завантажте його.", "макс. срок":"макс. строк", "кв.":"кв.", "Только 100% оплата":"Лише 100% оплата", "Рассрочка до":"Розстрочка до",
   "Срок":"Строк", "есть только в секциях":"є лише в секціях",
   "Новостройки под клиента":"Новобудови під клієнта", "вариантов в":"варіантів у", "нет вариантов":"немає варіантів", "Условия клиента":"Умови клієнта",
   "В карточке нет условий оплаты — укажите первый взнос, платёж в месяц или бюджет":"У картці немає умов оплати — вкажіть перший внесок, платіж на місяць або бюджет",
@@ -3012,8 +3012,12 @@ function LeadsHub({leads, setLeads, onOpen, currentProfile, role, users, lang="r
   const moveTo = (lead, st) => { if(!st || st === lead.status) return;
     setLeads(prev => prev.map(l => l.id === lead.id ? {...l, status:st, history:[...(l.history||[]), `Перемещен в стадию: ${st}`]} : l));
     addLeadHistory(lead, "stage", `${T("Этап")}: ${T(lead.status)} → ${T(st)}`, currentProfile); };
-  const setNext = (lead) => { const v = window.prompt(T("Следующее действие: дата и время (ГГГГ-ММ-ДД ЧЧ:ММ)"), lead.nextContact || new Date(Date.now()+86400000).toISOString().slice(0,10)+" 10:00"); if(v == null) return;
-    setLeads(prev => prev.map(l => l.id === lead.id ? {...l, nextContact:v.trim()} : l)); };
+  // «Задача» / «Следующий контакт» — окно с календарём (раньше было текстовое окно браузера, на телефонах часто не открывалось)
+  const [nextFor,setNextFor] = useState(null); // {lead} или {bulk:true}
+  const setNext = (lead) => setNextFor({lead});
+  const saveNext = (v) => { const f = nextFor; setNextFor(null); if(!f) return;
+    if(f.bulk) bulk(l => ({...l, nextContact:v}));
+    else { setLeads(prev => prev.map(l => l.id === f.lead.id ? {...l, nextContact:v} : l)); if(peek && peek.l.id === f.lead.id) setPeek({...peek, l:{...peek.l, nextContact:v}}); } };
   const bulk = (fn) => { const ids = new Set(sel); setLeads(prev => prev.map(l => ids.has(String(l.id)) ? fn(l) : l)); setSel(new Set()); };
   const toggleSel = id => setSel(x => { const n = new Set(x); n.has(String(id)) ? n.delete(String(id)) : n.add(String(id)); return n; });
   const openFull = (lead, tab) => { setPeek(null); onOpen(tab ? {...lead, _openTab:tab} : lead); };
@@ -3124,7 +3128,7 @@ function LeadsHub({leads, setLeads, onOpen, currentProfile, role, users, lang="r
           <McBadge bg="#F5C518" ink="#0b0b0c">{T("Выбрано")}: {sel.size}</McBadge>
           <select className="input" style={{width:"auto"}} value="" onChange={e=>{ const st = e.target.value; if(st) { leads.filter(l=>sel.has(String(l.id))).forEach(l=>moveTo(l, st)); setSel(new Set()); } }}><option value="">{T("Сменить этап…")}</option>{allStages.map(st => <option key={st} value={st}>{T(st)}</option>)}</select>
           {isAdmin && <select className="input" style={{width:"auto"}} value="" onChange={e=>{ const u = (users||[]).find(u => u.email === e.target.value); if(u && window.confirm(`${T("Передать выбранных клиентов менеджеру")} ${managerDisplayName(u)}?`)) bulk(l => ({...l, manager:managerDisplayName(u), manager_email:u.email})); }}><option value="">{T("Передать менеджеру…")}</option>{(users||[]).filter(u=>String(u.role||"").includes("Менеджер")).map(u => <option key={u.email} value={u.email}>{managerDisplayName(u)}</option>)}</select>}
-          <McBtn tone="indigo" style={{minHeight:38}} onClick={()=>{ const v = window.prompt(T("Следующее действие для выбранных (ГГГГ-ММ-ДД ЧЧ:ММ)"), new Date(Date.now()+86400000).toISOString().slice(0,10)+" 10:00"); if(v) bulk(l => ({...l, nextContact:v.trim()})); }}>⏰ {T("Поставить задачу")}</McBtn>
+          <McBtn tone="indigo" style={{minHeight:38}} onClick={()=>setNextFor({bulk:true})}>⏰ {T("Поставить задачу")}</McBtn>
           <McBtn tone="plain" style={{minHeight:38}} onClick={()=>setSel(new Set())}>{T("Снять выбор")}</McBtn></>}
       </div>
       <div className="lhTableBox lhGoldBox" style={{overflow:"auto", maxHeight:"70vh", borderRadius:16}}>
@@ -3273,6 +3277,7 @@ function LeadsHub({leads, setLeads, onOpen, currentProfile, role, users, lang="r
     </div>
     {views[s.view] ? views[s.view]() : kanban()}
     {showSettings && <LeadsViewSettings V={V} isAdmin={isAdmin} lang={lang} onClose={()=>setShowSettings(false)}/>}
+    {nextFor && <NextContactPicker lang={lang} value={nextFor.lead ? nextFor.lead.nextContact : ""} title={nextFor.bulk ? T("Следующее действие для выбранных") : undefined} onClose={()=>setNextFor(null)} onSave={saveNext}/>}
     {peek && <LeadPeek x={peek} lang={lang} om={om} profile={currentProfile} onBudgetSaved={() => reloadBrief(true)} onClose={()=>setPeek(null)} onOpenFull={tab=>openFull(peek.l, tab)} onCall={()=>setPhone(peek.l.phone)} onTask={()=>setNext(peek.l)} onStage={st=>{ moveTo(peek.l, st); setPeek({...peek, l:{...peek.l, status:st}}); }} stagesList={allStages}/>}
     {phone && <Contact phone={phone} onClose={()=>setPhone(null)}/>}
   </main>;
@@ -3322,6 +3327,36 @@ function LeadsViewSettings({V, isAdmin, lang="ru", onClose}){
 }
 
 // Быстрый просмотр клиента: боковая панель (компьютер) / шторка снизу (телефон), не уходя из списка
+// ===== Следующий контакт: окно выбора даты и времени (вместо ввода текстом) — 09.12.2026 =====
+// Значение в CRM — строка «ГГГГ-ММ-ДД ЧЧ:ММ» по местному времени; в базу уходит с часовым поясом.
+const ncPad = n => String(n).padStart(2, "0");
+const ncDay = d => `${d.getFullYear()}-${ncPad(d.getMonth()+1)}-${ncPad(d.getDate())}`;
+const ncFmt = d => `${ncDay(d)} ${ncPad(d.getHours())}:${ncPad(d.getMinutes())}`;
+function NextContactPicker({value, onSave, onClose, lang = "ru", title}){
+  const T = t => tr(lang, t);
+  const cur = calParseLeadNext(value);
+  const base = cur || (() => { const d = new Date(Date.now() + 86400000); d.setHours(10, 0, 0, 0); return d; })();
+  const [day, setDay] = useState(ncDay(base)); const [time, setTime] = useState(`${ncPad(base.getHours())}:${ncPad(base.getMinutes())}`);
+  const shift = n => { const d = new Date(); d.setDate(d.getDate() + n); return ncDay(d); };
+  const days = [[T("Сегодня"), shift(0)], [T("Завтра"), shift(1)], [T("Через 2 дня"), shift(2)], [T("Через 3 дня"), shift(3)], [T("Через неделю"), shift(7)]];
+  const times = ["09:00","10:00","11:00","12:00","14:00","15:00","16:00","18:00","19:00"];
+  const chip = on => ({minHeight:40, padding:"0 12px", borderRadius:12, cursor:"pointer", fontWeight:850, border:`1.5px solid ${on ? "#F5C518" : "#3f3f46"}`, background:on ? "#F5C518" : "transparent", color:on ? "#1a1a05" : "inherit"});
+  const save = () => { if(!day) return; onSave(`${day} ${time || "10:00"}`); };
+  return createPortal(<div onMouseDown={e => { if(e.target === e.currentTarget) onClose(); }} style={{position:"fixed", inset:0, zIndex:4000, background:"rgba(0,0,0,.6)", display:"flex", alignItems:"flex-end", justifyContent:"center"}}>
+    <div role="dialog" aria-label={T("Следующий контакт")} style={{width:"min(520px, 100%)", maxHeight:"92vh", overflowY:"auto", background:"var(--card, #17171a)", color:"var(--text, #f4f4f5)", borderRadius:"22px 22px 0 0", padding:"16px 16px calc(16px + env(safe-area-inset-bottom))", display:"grid", gap:12, boxShadow:"0 -10px 40px rgba(0,0,0,.5)"}}>
+      <div style={{display:"flex", alignItems:"center", gap:8}}><b style={{flex:1, fontSize:18}}>⏰ {title || T("Следующий контакт")}</b><button type="button" onClick={onClose} aria-label={T("Закрыть")} style={{minWidth:40, minHeight:40, borderRadius:12, border:0, background:"#27272a", color:"inherit", fontSize:18, cursor:"pointer"}}>✕</button></div>
+      <b className="muted" style={{fontSize:13}}>{T("День")}</b>
+      <div style={{display:"flex", gap:6, flexWrap:"wrap"}}>{days.map(([t, v]) => <button type="button" key={t} style={chip(day === v)} onClick={() => setDay(v)}>{t}</button>)}</div>
+      <input className="input" type="date" value={day} onChange={e => setDay(e.target.value)} aria-label={T("Дата")} style={{minHeight:46, fontSize:16}}/>
+      <b className="muted" style={{fontSize:13}}>{T("Время")}</b>
+      <div style={{display:"flex", gap:6, flexWrap:"wrap"}}>{times.map(t => <button type="button" key={t} style={chip(time === t)} onClick={() => setTime(t)}>{t}</button>)}</div>
+      <input className="input" type="time" value={time} onChange={e => setTime(e.target.value)} aria-label={T("Время")} style={{minHeight:46, fontSize:16}}/>
+      <div style={{display:"grid", gridTemplateColumns:value ? "1fr auto" : "1fr", gap:8, marginTop:4}}>
+        <McBtn tone="dark" style={{minHeight:50, background:"#F5C518", borderColor:"#F5C518", color:"#0b0b0c"}} onClick={save}>{T("Сохранить")}: {day ? lhDate(calParseLeadNext(`${day} ${time || "10:00"}`), lang) : "—"}</McBtn>
+        {value ? <McBtn tone="plain" style={{minHeight:50}} onClick={() => onSave("")}>{T("Убрать")}</McBtn> : null}
+      </div>
+    </div></div>, document.body);
+}
 function LeadPeek({x, lang="ru", om, onClose, onOpenFull, onCall, onTask, onStage, stagesList, onBudgetSaved, profile}){
   const T = t => tr(lang, t); const [hist,setHist] = useState(null);
   // «Бюджет» — менеджер сам вносит / меняет бюджет клиента (сохраняется в параметрах подбора lead_match_profiles; клиент не меняется)
@@ -3850,6 +3885,7 @@ function LeadModal({lead,setLeads,setEvents,setHelp,help,onClose,role,users,curr
   const addEvent = () => {
     setEvents(prev=>[{id:"EV-"+Date.now(),leadId:local.id,client:local.name,type:event.type,title:event.title || `${event.type} — ${local.name}`,date:event.date,time:event.time,reminder:Number(event.reminder)||60,sound:event.sound||"classic",manager: currentProfile?.full_name || currentProfile?.name || local.manager || "",manager_email: currentProfile?.email || local.manager_email || "",notified:false},...prev]);
     setLocal({...local,nextContact:`${event.date} ${event.time}`,history:[...(local.history || []),`Добавлено событие: ${event.type}`]});
+    if(isDbLeadId(local.id) && event.date) setLeads(prev => prev.map(l => String(l.id)===String(local.id) ? {...l, nextContact:`${event.date} ${event.time || "10:00"}`} : l));
     addLeadHistory(local, "event", `${tr(lang,event.type)}: ${event.date} ${event.time}${event.title ? " — " + event.title : ""}`, currentProfile).then(addHist);
   };
 
@@ -3884,6 +3920,7 @@ function LeadModal({lead,setLeads,setEvents,setHelp,help,onClose,role,users,curr
   const curIdx = stageList.indexOf(lhCanon(local.status));
   const nextAt = calParseLeadNext(local.nextContact);
   const overdue = !!(nextAt && nextAt < new Date());
+  const [ncOpen,setNcOpen] = useState(false);
   // этап меняется сразу (как в Битрикс24) и пишется в историю
   const setStage = st => { if(st === lhCanon(local.status)) return;
     addLeadHistory(local, "stage", `${T("Этап")}: ${T(local.status)} → ${T(st)}`, currentProfile).then(addHist);
@@ -3938,7 +3975,7 @@ function LeadModal({lead,setLeads,setEvents,setHelp,help,onClose,role,users,curr
               {kv("Телефон", <input className="input" value={local.phone} onChange={e=>setLocal({...local,phone:e.target.value})}/>)}
               {kv("Источник", <select className="input" value={local.source} onChange={e=>setLocal({...local,source:e.target.value})}>{[...new Set([local.source, ...sources].filter(Boolean))].map(x=><option key={x} value={x}>{T(x)}</option>)}</select>)}
               {kv("Этап", <select className="input" value={lhCanon(local.status)} onChange={e=>setStage(e.target.value)}>{stageList.map(x=><option key={x} value={x}>{T(x)}</option>)}</select>)}
-              {kv("Следующий контакт", <input className="input" value={local.nextContact||""} onChange={e=>setLocal({...local,nextContact:e.target.value})} placeholder="2026-11-13 10:00" style={{color:overdue?MC.red.c:undefined}}/>)}
+              {kv("Следующий контакт", <button type="button" className="input" onClick={()=>setNcOpen(true)} style={{textAlign:"left", cursor:"pointer", color:overdue?MC.red.c:undefined, fontWeight:nextAt?800:500}}>📅 {nextAt ? lhDate(nextAt, lang) : T("Назначить дату и время")}</button>)}
               {kv("Ответственный", isTech ? <select className="input" value={local.manager_email || ""} onChange={e=>changeManager(e.target.value)}>
                   <option value="">{T("Выбери менеджера")}</option>{managerOptions.map(m=><option key={m.email || m.name} value={m.email}>{m.name}</option>)}</select> : <input className="input" value={local.manager || ""} disabled/>)}
               {req.budget ? kv("Бюджет", <b style={{padding:"0 4px"}}>{amMoney(req.budget, req.currency||"USD")}</b>) : null}
@@ -3985,10 +4022,13 @@ function LeadModal({lead,setLeads,setEvents,setHelp,help,onClose,role,users,curr
             </div>
           </section>
           <section style={{display:"grid", gap:8}}>
-            <div style={{display:"flex", alignItems:"center", gap:8}}><b>{T("Запланировано")}</b></div>
+            <div style={{display:"flex", alignItems:"center", gap:8}}><b style={{flex:1}}>{T("Запланировано")}</b><McBtn tone="plain" style={{minHeight:36}} onClick={()=>setNcOpen(true)}>📅 {nextAt ? T("Перенести") : T("Назначить")}</McBtn></div>
+            {ncOpen && <NextContactPicker lang={lang} value={local.nextContact} onClose={()=>setNcOpen(false)} onSave={v => { setNcOpen(false); setLocal(prev => ({...prev, nextContact:v}));
+              if(isDbLeadId(local.id)) setLeads(prev => prev.map(l => String(l.id)===String(local.id) ? {...l, nextContact:v} : l)); // сохраняется сразу, без «Сохранить клиента»
+              if(v) addLeadHistory(local, "event", `${T("Следующий контакт")}: ${lhDate(calParseLeadNext(v), lang)}`, currentProfile).then(addHist); }}/>}
             {nextAt ? <div style={{padding:"12px 14px", borderRadius:14, background:overdue?MC.red.bg:"#1E3A8A", color:overdue?MC.red.ink:"#fff", display:"flex", gap:10, alignItems:"center", flexWrap:"wrap"}}>
                 <b style={{flex:1}}>{overdue?"⚠ ":"⏰ "}{T("Следующий контакт")}: {lhDate(nextAt, lang)}</b>
-                <McBtn tone="plain" style={{minHeight:38}} onClick={()=>{ setLocal({...local, nextContact:""}); addLeadHistory(local, "event", T("Касание выполнено"), currentProfile).then(addHist); }}>✓ {T("Выполнено")}</McBtn></div>
+                <McBtn tone="plain" style={{minHeight:38}} onClick={()=>{ setLocal({...local, nextContact:""}); if(isDbLeadId(local.id)) setLeads(prev => prev.map(l => String(l.id)===String(local.id) ? {...l, nextContact:""} : l)); addLeadHistory(local, "event", T("Касание выполнено"), currentProfile).then(addHist); }}>✓ {T("Выполнено")}</McBtn></div>
               : <div style={{padding:"12px 14px", borderRadius:14, background:MC.sun.bg, color:MC.sun.ink, border:`2px solid ${MC.sun.c}`}}><b>{T("Нет следующего действия")}</b> — {T("запланируйте звонок или показ выше")}</div>}
           </section>
           <section style={{display:"grid", gap:8}}>
@@ -12779,7 +12819,7 @@ export default function App(){
       notes,
       manager_name: manager,
       manager_email: item.manager_email || profileEmail || null,
-      next_contact_at: item.nextContact || null
+      next_contact_at: item.nextContact ? (calParseLeadNext(item.nextContact)?.toISOString() || item.nextContact) : null
     };
 
     if (!String(item.id).startsWith("L-")) {
