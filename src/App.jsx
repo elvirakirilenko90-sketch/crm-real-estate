@@ -2901,8 +2901,42 @@ const lhAmountOf = (q) => { const t = String(q || "").toLowerCase().replace(/\s+
   const m = t.match(/^(\d+(?:[.,]\d+)?)(к|k|тыс|тис|м|m|млн)?$/); if(!m) return 0;
   let n = Number(m[1].replace(",", ".")); if(/^(к|k|тыс|тис)$/.test(m[2] || "")) n *= 1000; if(/^(м|m|млн)$/.test(m[2] || "")) n *= 1e6;
   return n >= 1000 ? n : 0; };
+// Суммы из описания клиента: «60к$», «50-55к$», «до 75 к», «100 000$», «33000$», «25к€», «20 тыс», «30-40$» (=30–40 тыс.$), «3000$ пв»
+// → список диапазонов [от, до] в $. Голые числа без $/к/тыс. берём только в виде «100 000» (с разделителем тысяч) — чтобы не ловить даты, метры, телефоны.
+const LH_NOTE_CACHE = new Map();
+function lhNoteAmounts(text){
+  const t = String(text || ""); if(!t) return [];
+  if(LH_NOTE_CACHE.has(t)) return LH_NOTE_CACHE.get(t);
+  const NUM = String.raw`(\d{1,3}(?:[  .]\d{3})+|\d+(?:[.,]\d+)?)`;
+  const SUF = String.raw`\s*(к|k|тыс\.?|тис\.?|т\.)?`;
+  const CUR = String.raw`\s*(\$|usd|дол\w*|у\.?\s?е\.?|€|eur\w*|евро|євро|грн\.?|uah|гривен\w*|₴)?`;
+  const re = new RegExp(`${NUM}${SUF}(?:\\s*(?:-|–|—|до)\\s*${NUM}${SUF})?${CUR}`, "gi");
+  const out = []; let m;
+  while((m = re.exec(t))){
+    const prev = t[m.index - 1] || ""; if(/[\d\w.\/:+]/.test(prev) && !/\s/.test(prev)) continue;   // часть даты/телефона/слова
+    const nextCh = t.slice(re.lastIndex, re.lastIndex + 3);
+    if(/^\s*(м2|м²|кв\.?\s*м|сот|кім|ком|эт|пов|г\.|р\.|рок|год|мес|міс|%)/i.test(nextCh + t.slice(re.lastIndex + 3, re.lastIndex + 6))) continue;
+    const num = v => Number(String(v).replace(/[  ]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
+    let a = num(m[1]), b = m[3] ? num(m[3]) : null;
+    const k1 = !!m[2], k2 = !!m[4], cur = (m[5] || "").toLowerCase();
+    const isK = k1 || k2; const hasCur = !!cur; const grouped = /[  .]\d{3}/.test(m[1]);
+    if(!isK && !hasCur && !grouped) continue;
+    if(isK){ if(k2 || k1) { if(b != null){ if(k2 || (k1 && !k2 && b < 1000)) b *= 1000; if(k1 || a < 1000) a *= 1000; } else a *= 1000; } }
+    else if(hasCur && /\$|usd|дол|у\.?\s?е/.test(cur)){ if(a >= 10 && a < 1000) a *= 1000; if(b != null && b >= 10 && b < 1000) b *= 1000; }
+    if(b != null && b < a && b * 1000 >= a) b *= 1000;
+    const rate = /грн|uah|гривен|₴/.test(cur) ? 1 / 41 : /€|eur|евро|євро/.test(cur) ? 1.08 : 1;
+    const lo = a * rate, hi = (b != null ? b : a) * rate;
+    if(lo >= 1000 && lo <= 5e7 && hi >= lo) out.push([lo, hi]);
+    else if(b != null && hi >= 1000 && hi <= 5e7) out.push([hi, hi]);   // «Акварель-7 - 39042$»: первое число — не сумма
+  }
+  if(LH_NOTE_CACHE.size > 5000) LH_NOTE_CACHE.clear();
+  LH_NOTE_CACHE.set(t, out); return out;
+}
 const lhAmountHit = (x, n) => { if(!n) return false; const b = Number(x.budgetUsd) || 0, raw = Number(x.p.budget) || 0;
-  return raw === n || (b > 0 && Math.abs(b - n) <= Math.max(n * 0.1, 2000)); };
+  const tol = Math.max(n * 0.1, 2000);
+  if(raw === n || (b > 0 && Math.abs(b - n) <= tol)) return true;
+  // сумма из описания клиента (заметка, запрос) — даже если в «Бюджете» ничего не указано
+  return lhNoteAmounts(x.l.notes).some(([lo, hi]) => n >= lo - tol && n <= hi + tol); };
 // ЖК: название из «Новобудов» → шаблон для поиска в заметке/запросе клиента (разные написания: укр/рус, с дефисом или без)
 const lhNorm = (t) => String(t || "").toLowerCase().replace(/ё/g, "е").replace(/[іїи]/g, "и").replace(/[єэ]/g, "е").replace(/ґ/g, "г").replace(/['’`"«»]/g, "").replace(/([a-zа-я])\1+/g, "$1");
 const LH_ZK_EXTRA = {times:"times|таймс|таймз", "платон":"платон", "грінвіч":"гринв|greenw"};
