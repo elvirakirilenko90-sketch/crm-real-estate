@@ -2967,7 +2967,7 @@ function lhDateRange(period, from, to){ // → [начало, конец) в м�
     case "custom": { const a = from ? new Date(from + "T00:00") : null, b = to ? new Date(new Date(to + "T00:00").getTime() + day) : null; return [a, b]; }
     default: return null; }
 }
-function LeadsHub({leads, setLeads, onOpen, currentProfile, role, users, lang="ru", om}){
+function LeadsHub({setEvents, leads, setLeads, onOpen, currentProfile, role, users, lang="ru", om}){
   const me = String(currentProfile?.email || "").toLowerCase();
   const isAdmin = ["Администратор директор","Администратор тех отдел"].includes(role);
   const V = useLeadsViewSettings(me); const s = V.s;
@@ -3034,9 +3034,15 @@ function LeadsHub({leads, setLeads, onOpen, currentProfile, role, users, lang="r
   // «Задача» / «Следующий контакт» — окно с календарём (раньше было текстовое окно браузера, на телефонах часто не открывалось)
   const [nextFor,setNextFor] = useState(null); // {lead} или {bulk:true}
   const setNext = (lead) => setNextFor({lead});
-  const saveNext = (v) => { const f = nextFor; setNextFor(null); if(!f) return;
+  // «Задача»: конкретное действие (звонок / встреча / показ / задача) → календарь + следующий контакт + история клиента
+  const saveNext = (v, act) => { const f = nextFor; setNextFor(null); if(!f) return;
+    const targets = f.bulk ? leads.filter(l => sel.has(String(l.id))) : [f.lead];
     if(f.bulk) bulk(l => ({...l, nextContact:v}));
-    else { setLeads(prev => prev.map(l => l.id === f.lead.id ? {...l, nextContact:v} : l)); if(peek && peek.l.id === f.lead.id) setPeek({...peek, l:{...peek.l, nextContact:v}}); } };
+    else { setLeads(prev => prev.map(l => l.id === f.lead.id ? {...l, nextContact:v} : l)); if(peek && peek.l.id === f.lead.id) setPeek({...peek, l:{...peek.l, nextContact:v}}); }
+    if(!v || !act) return; const [d, tm] = v.split(" ");
+    if(setEvents) setEvents(prev => [...targets.map((l, i) => ({id:`EV-${Date.now()}-${i}`, leadId:l.id, client:l.name, type:act.type, title:act.title || `${act.type} — ${l.name}`, date:d, time:tm, reminder:60, sound:"classic",
+      manager:currentProfile?.full_name || currentProfile?.name || l.manager || "", manager_email:currentProfile?.email || l.manager_email || "", notified:false})), ...prev]);
+    targets.forEach(l => { if(isDbLeadId(l.id)) addLeadHistory(l, "event", `${T(act.type)}: ${lhDate(calParseLeadNext(v), lang)}${act.title ? " — " + act.title : ""}`, currentProfile); }); };
   const bulk = (fn) => { const ids = new Set(sel); setLeads(prev => prev.map(l => ids.has(String(l.id)) ? fn(l) : l)); setSel(new Set()); };
   const toggleSel = id => setSel(x => { const n = new Set(x); n.has(String(id)) ? n.delete(String(id)) : n.add(String(id)); return n; });
   const openFull = (lead, tab) => { setPeek(null); onOpen(tab ? {...lead, _openTab:tab} : lead); };
@@ -3302,7 +3308,7 @@ function LeadsHub({leads, setLeads, onOpen, currentProfile, role, users, lang="r
     </div>
     {views[s.view] ? views[s.view]() : kanban()}
     {showSettings && <LeadsViewSettings V={V} isAdmin={isAdmin} lang={lang} onClose={()=>setShowSettings(false)}/>}
-    {nextFor && <NextContactPicker lang={lang} value={nextFor.lead ? nextFor.lead.nextContact : ""} title={nextFor.bulk ? T("Следующее действие для выбранных") : undefined} onClose={()=>setNextFor(null)} onSave={saveNext}/>}
+    {nextFor && <NextContactPicker lang={lang} withType title={nextFor.bulk ? T("Следующее действие для выбранных") : T("Запланировать действие")} value={nextFor.lead ? nextFor.lead.nextContact : ""} onClose={()=>setNextFor(null)} onSave={saveNext}/>}
     {peek && <LeadPeek x={peek} lang={lang} om={om} profile={currentProfile} onBudgetSaved={() => reloadBrief(true)} onClose={()=>setPeek(null)} onOpenFull={tab=>openFull(peek.l, tab)} onCall={()=>setPhone(peek.l.phone)} onTask={()=>setNext(peek.l)} onStage={st=>{ moveTo(peek.l, st); setPeek({...peek, l:{...peek.l, status:st}}); }} stagesList={allStages}/>}
     {phone && <Contact phone={phone} onClose={()=>setPhone(null)}/>}
   </main>;
@@ -12984,7 +12990,7 @@ export default function App(){
         <HelpAlerts help={help} setHelp={setHelp} leads={leads} currentProfile={currentProfile} role={role} lang={lang} onOpenLead={setLead} setPage={setPage}/>
         {page==="home"&&<Home leads={visibleLeads} events={visibleEvents} deals={deals} currentProfile={currentProfile} role={role} lang={lang} setPage={setPage} onOpenLead={setLead} agency={currentAgency} agencyName={agencyName} onAgencyLogo={url=>setAgencies(prev=>prev.map(a=>String(a.id)===String(currentProfile?.agency_id)?{...a,logo_url:url}:a))} theme={theme} setTheme={setTheme} om={om} onOpenMatches={()=>setOmList(true)}/>}
         {page==="feed"&&<Feed posts={posts} setPosts={setPosts} role={role} currentProfile={currentProfile} lang={lang} users={users}/>} 
-        {page==="clients"&&<LeadsHub leads={ownLeadsForDirector} setLeads={setLeads} onOpen={setLead} currentProfile={currentProfile} role={role} users={users} lang={lang} om={om}/>} 
+        {page==="clients"&&<LeadsHub leads={ownLeadsForDirector} setLeads={setLeads} setEvents={setEvents} onOpen={setLead} currentProfile={currentProfile} role={role} users={users} lang={lang} om={om}/>} 
         {page==="calendar"&&<Calendar focusId={calFocus} events={visibleEvents} setEvents={setEvents} leads={visibleLeads} setLeads={setLeads} onOpenLead={setLead} currentProfile={currentProfile} role={role} lang={lang} properties={properties} users={users}/>} 
         {page==="properties"&&<Properties properties={properties} setProperties={setProperties} onOpen={setProperty} users={users} currentProfile={currentProfile} lang={lang} agencyName={agencyName} theme={theme} leads={visibleLeads} recordActivity={recordManagerActivity}/>}   
         {page==="deals"&&<Deals leads={visibleLeads} properties={properties} currentProfile={currentProfile} role={role} lang={lang} dealsState={[deals,setDeals,dealsLoaded]}/>} 
