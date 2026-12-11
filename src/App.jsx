@@ -418,7 +418,7 @@ Object.assign(uiCalendar.uk, {"мес":"міс", "ПВ":"ПВ", "ПВ мин.":"
   "Клиентов у менеджера":"Клієнтів у менеджера", "Передать всю базу":"Передати всю базу", "Не удалось выгрузить базу":"Не вдалося вивантажити базу", "Не удалось передать базу":"Не вдалося передати базу",
   "Клиенты, объекты, запланированные события и сделки перейдут новому менеджеру. История сохранится.":"Клієнти, об'єкти, заплановані події та угоди перейдуть новому менеджеру. Історія збережеться.",
   "также перейдут его объекты, запланированные события и сделки":"також перейдуть його об'єкти, заплановані події та угоди",
-  "Все квартиры":"Усі квартири", "Все условия":"Усі умови", "Имя, телефон, сумма, ЖК…":"Ім'я, телефон, сума, ЖК…", "Все ЖК":"Усі ЖК", "Через 2 дня":"Через 2 дні", "Через 3 дня":"Через 3 дні", "Через неделю":"Через тиждень", "День":"День", "Убрать":"Прибрати", "Назначить дату и время":"Призначити дату й час", "Перенести":"Перенести", "Назначить":"Призначити", "Следующее действие для выбранных":"Наступна дія для вибраних", "Все найденные":"Усі знайдені", "из описания":"з опису", "Бюджет около":"Бюджет близько", "в заметке, запросе или уже отправляли квартиры":"у нотатці, запиті або вже надсилали квартири", "найдено":"знайдено", "Введите сумму":"Введіть суму", "Сумма":"Сума", "Скачать":"Завантажити", "Открыть файл":"Відкрити файл", "Открываем файл…":"Відкриваємо файл…", "Этот тип файла нельзя посмотреть в CRM — скачайте его.":"Цей тип файлу не можна переглянути в CRM — завантажте його.", "Не удалось открыть файл в CRM — скачайте его.":"Не вдалося відкрити файл у CRM — завантажте його.", "макс. срок":"макс. строк", "кв.":"кв.", "Только 100% оплата":"Лише 100% оплата", "Рассрочка до":"Розстрочка до",
+  "Все квартиры":"Усі квартири", "Все условия":"Усі умови", "Имя, телефон, сумма, ЖК…":"Ім'я, телефон, сума, ЖК…", "Все ЖК":"Усі ЖК", "Дата добавления":"Дата додавання", "Последнее касание":"Останній дотик", "Любая дата":"Будь-яка дата", "Вчера":"Вчора", "Завтра":"Завтра", "Эта неделя":"Цей тиждень", "Последние 7 дней":"Останні 7 днів", "Последние 30 дней":"Останні 30 днів", "Этот месяц":"Цей місяць", "Прошлый месяц":"Минулий місяць", "Не указана":"Не вказана", "Свой период…":"Свій період…", "Сбросить дату":"Скинути дату", "По какой дате":"За якою датою", "Период":"Період", "С":"З", "По":"По", "Через 2 дня":"Через 2 дні", "Через 3 дня":"Через 3 дні", "Через неделю":"Через тиждень", "День":"День", "Убрать":"Прибрати", "Назначить дату и время":"Призначити дату й час", "Перенести":"Перенести", "Назначить":"Призначити", "Следующее действие для выбранных":"Наступна дія для вибраних", "Все найденные":"Усі знайдені", "из описания":"з опису", "Бюджет около":"Бюджет близько", "в заметке, запросе или уже отправляли квартиры":"у нотатці, запиті або вже надсилали квартири", "найдено":"знайдено", "Введите сумму":"Введіть суму", "Сумма":"Сума", "Скачать":"Завантажити", "Открыть файл":"Відкрити файл", "Открываем файл…":"Відкриваємо файл…", "Этот тип файла нельзя посмотреть в CRM — скачайте его.":"Цей тип файлу не можна переглянути в CRM — завантажте його.", "Не удалось открыть файл в CRM — скачайте его.":"Не вдалося відкрити файл у CRM — завантажте його.", "макс. срок":"макс. строк", "кв.":"кв.", "Только 100% оплата":"Лише 100% оплата", "Рассрочка до":"Розстрочка до",
   "Срок":"Строк", "есть только в секциях":"є лише в секціях",
   "Новостройки под клиента":"Новобудови під клієнта", "вариантов в":"варіантів у", "нет вариантов":"немає варіантів", "Условия клиента":"Умови клієнта",
   "В карточке нет условий оплаты — укажите первый взнос, платёж в месяц или бюджет":"У картці немає умов оплати — вкажіть перший внесок, платіж на місяць або бюджет",
@@ -2953,6 +2953,20 @@ function lhZkRe(title){
   else core = sig[0] ? stem(sig[0]) : t;
   try { return new RegExp(extra ? `${core}|${extra}` : core, "i"); } catch { return null; }
 }
+// ===== Фильтр клиентов по дате (11.12.2026): по дате добавления (= дата лида), следующему контакту или последнему касанию =====
+const LH_DATE_FIELDS = [["created","Дата добавления"],["next","Следующий контакт"],["lastTouch","Последнее касание"]];
+const LH_DATE_PERIODS = [["all","Любая дата"],["today","Сегодня"],["yesterday","Вчера"],["tomorrow","Завтра"],["week","Эта неделя"],["7","Последние 7 дней"],["30","Последние 30 дней"],["month","Этот месяц"],["prevMonth","Прошлый месяц"],["none","Не указана"],["custom","Свой период…"]];
+function lhDateRange(period, from, to){ // → [начало, конец) в местном времени
+  const d0 = new Date(); d0.setHours(0,0,0,0); const day = 86400000, at = n => new Date(d0.getTime() + n*day);
+  switch(period){
+    case "today": return [d0, at(1)]; case "yesterday": return [at(-1), d0]; case "tomorrow": return [at(1), at(2)];
+    case "week": { const k = (d0.getDay() + 6) % 7; return [at(-k), at(7-k)]; }
+    case "7": return [at(-6), at(1)]; case "30": return [at(-29), at(1)];
+    case "month": return [new Date(d0.getFullYear(), d0.getMonth(), 1), new Date(d0.getFullYear(), d0.getMonth()+1, 1)];
+    case "prevMonth": return [new Date(d0.getFullYear(), d0.getMonth()-1, 1), new Date(d0.getFullYear(), d0.getMonth(), 1)];
+    case "custom": { const a = from ? new Date(from + "T00:00") : null, b = to ? new Date(new Date(to + "T00:00").getTime() + day) : null; return [a, b]; }
+    default: return null; }
+}
 function LeadsHub({leads, setLeads, onOpen, currentProfile, role, users, lang="ru", om}){
   const me = String(currentProfile?.email || "").toLowerCase();
   const isAdmin = ["Администратор директор","Администратор тех отдел"].includes(role);
@@ -2963,11 +2977,12 @@ function LeadsHub({leads, setLeads, onOpen, currentProfile, role, users, lang="r
   const [sel,setSel] = useState(new Set()); const [mobileStage,setMobileStage] = useState(null); const [limit,setLimit] = useState({});
   const [showF,setShowF] = useState(false);
   // фильтр по ЖК: список ЖК из «Новобудов» + клиенты, которым уже отправляли квартиры этого ЖК (история «🏗 ЖК — …»)
+  const [dateF,setDateF] = useState({field:"created", period:"all", from:"", to:""});
   const [zkF,setZkF] = useState("Все"); const [zkList,setZkList] = useState([]); const [zkSent,setZkSent] = useState(null);
   useEffect(() => { supabase.from("nb_sources").select("id,title").eq("active", true).order("title").then(({data}) => setZkList((data||[]).filter(r => r.title))); }, []);
   useEffect(() => { if(zkF === "Все" || zkSent) return;
     supabase.from("lead_history").select("lead_id,text").ilike("text", "%🏗%").limit(5000).then(({data}) => setZkSent(data || [])); }, [zkF]);
-  useEffect(() => { if(search.trim() || zkF !== "Все") setMobileStage(null); }, [search, zkF]);
+  useEffect(() => { if(search.trim() || zkF !== "Все" || dateF.period !== "all") setMobileStage(null); }, [search, zkF, dateF.period]);
   const [narrow,setNarrow] = useState(typeof window!=="undefined" && window.innerWidth < 760);
   useEffect(() => { const f = () => setNarrow(window.innerWidth < 760); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   const T = x => tr(lang, x);
@@ -2998,12 +3013,16 @@ function LeadsHub({leads, setLeads, onOpen, currentProfile, role, users, lang="r
     const amount = lhAmountOf(search); const qn = lhNorm(q);
     const zkRe = zkF !== "Все" ? lhZkRe(zkF) : null;
     const zkLeads = zkF !== "Все" && zkSent ? new Set(zkSent.filter(h => String(h.text||"").includes(`🏗 ${zkF}`) || (zkRe && /🏗/.test(h.text) && String(h.text).split("\n").some(line => /🏗/.test(line) && zkRe.test(lhNorm(line.split("—")[0]))))).map(h => String(h.lead_id))) : null;
-    return items.filter(x => (stageF === "Все" || lhCanon(x.l.status) === stageF) && (!isAdmin || mgrF === "Все" || x.l.manager_email === mgrF || x.l.manager === mgrF)
+    const dRange = dateF.period !== "all" && dateF.period !== "none" ? lhDateRange(dateF.period, dateF.from, dateF.to) : null;
+    const dVal = x => { const v = dateF.field === "next" ? x.next : dateF.field === "lastTouch" ? x.lastTouch : x.l.created_at; if(!v) return null; const d = v instanceof Date ? v : new Date(v); return isNaN(d) ? null : d; };
+    const dateOk = x => { if(dateF.period === "all") return true; const d = dVal(x); if(dateF.period === "none") return !d; if(!d || !dRange) return !!d || !dRange;
+      return (!dRange[0] || d >= dRange[0]) && (!dRange[1] || d < dRange[1]); };
+    return items.filter(x => dateOk(x) && (stageF === "Все" || lhCanon(x.l.status) === stageF) && (!isAdmin || mgrF === "Все" || x.l.manager_email === mgrF || x.l.manager === mgrF)
       && (zkF === "Все" || (zkRe && zkRe.test(lhNorm(`${x.p.complex_name||""} ${x.l.notes||""}`))) || (zkLeads && zkLeads.has(String(x.l.id))))
       && (!q || (amount && lhAmountHit(x, amount)) || `${x.l.name||""}${x.l.phone||""}${x.p.city||""}${x.p.district||""}`.toLowerCase().replace(/\s+/g,"").includes(q)
         || (q.length >= 3 && !amount && lhNorm(`${x.p.complex_name||""} ${x.l.notes||""}`).replace(/\s+/g,"").includes(qn)))
       && (!quick || (quick==="fresh" && x.fresh) || (quick==="overdue" && x.overdue) || (quick==="noaction" && x.noAction) || (quick==="mine" && x.l.manager_email === me)));
-  }, [items, search, stageF, mgrF, quick, isAdmin, me, zkF, zkSent]);
+  }, [items, search, stageF, mgrF, quick, isAdmin, me, zkF, zkSent, dateF]);
 
   const allStages = useMemo(() => [...stages, ...[...new Set(leads.map(l => lhCanon(l.status)).filter(st => st && !stages.includes(st)))]], [leads]);
   const managers = useMemo(() => [...new Map(leads.filter(l => l.manager_email || l.manager).map(l => [l.manager_email || l.manager, l.manager || l.manager_email])).entries()], [leads]);
@@ -3082,7 +3101,7 @@ function LeadsHub({leads, setLeads, onOpen, currentProfile, role, users, lang="r
         {c.list.length > lim && <McBtn tone="plain" onClick={()=>setLimit({...limit, [st]:lim+30})}>{T("Показать ещё")} {Math.min(30, c.list.length-lim)}</McBtn>}
       </section>; };
     if(narrow){ // при поиске на телефоне — вкладка «Все найденные» со всеми этапами (раньше клиент в «Отказ»/«Отложили» прятался в другой вкладке)
-      const searching = !!search.trim() || zkF !== "Все";
+      const searching = !!search.trim() || zkF !== "Все" || dateF.period !== "all";
       const cur = mobileStage === "__all" && searching ? "__all" : mobileStage && cols.includes(mobileStage) ? mobileStage : searching ? "__all" : (cols.find(st => filtered.some(x => lhCanon(x.l.status) === st)) || cols[0]);
       return <div style={{display:"grid", gap:10}}>
         <div className="lhStageTabs lhNoWrap" style={{display:"flex", gap:6, paddingBottom:4}}>{searching && <button onClick={()=>setMobileStage("__all")} className={cn("lhTab lhGold", cur==="__all" && "on")} style={{flex:"0 0 auto", minHeight:40, padding:"0 12px", borderRadius:12, fontWeight:800}}>{T("Все найденные")} {filtered.length}</button>}{cols.map(st => { const c = colStats(st); return <button key={st} onClick={()=>setMobileStage(st)} className={cn("lhTab lhGold", st===cur && "on")}
@@ -3263,14 +3282,20 @@ function LeadsHub({leads, setLeads, onOpen, currentProfile, role, users, lang="r
     </div>
     <div style={{display:"flex", gap:8, alignItems:"center", marginBottom:narrow&&!showF?10:12}} className="lhNoWrap">
       <input className="input lhGoldBox" style={{flex:"1 1 220px", minWidth:0, width:narrow?"auto":undefined}} value={search} onChange={e=>setSearch(e.target.value)} placeholder={T("Имя, телефон, сумма, ЖК…")}/>
-      {narrow && <McBtn tone={showF||stageF!=="Все"||mgrF!=="Все"||zkF!=="Все"?"dark":"plain"} className={cn("lhGold", showF && "on")} onClick={()=>setShowF(!showF)}>{T("Фильтры")}{stageF!=="Все"||mgrF!=="Все"||zkF!=="Все"?" •":""}</McBtn>}
+      {narrow && <McBtn tone={showF||stageF!=="Все"||mgrF!=="Все"||zkF!=="Все"||dateF.period!=="all"?"dark":"plain"} className={cn("lhGold", showF && "on")} onClick={()=>setShowF(!showF)}>{T("Фильтры")}{stageF!=="Все"||mgrF!=="Все"||zkF!=="Все"||dateF.period!=="all"?" •":""}</McBtn>}
     </div>
     {(!narrow || showF) && <div style={{display:"flex", gap:8, flexWrap:"wrap", alignItems:"center", marginBottom:12}}>
       <select className="input lhGoldBox" style={{width:"auto"}} value={stageF} onChange={e=>setStageF(e.target.value)}><option value="Все">{T("Все этапы")}</option>{allStages.map(st => <option key={st} value={st}>{T(st)}</option>)}</select>
       {isAdmin && <select className="input lhGoldBox" style={{width:"auto", maxWidth:240}} value={mgrF} onChange={e=>setMgrF(e.target.value)}><option value="Все">{T("Все менеджеры")}</option>{managers.map(([k,n]) => <option key={k} value={k}>{n}</option>)}</select>}
       {zkList.length > 0 && <select className="input lhGoldBox" style={{width:"auto", maxWidth:260}} value={zkF} onChange={e=>setZkF(e.target.value)} aria-label={T("ЖК")}><option value="Все">{T("Все ЖК")}</option>{zkList.map(z => <option key={z.id} value={z.title}>{z.title}</option>)}</select>}
+      <span style={{display:"flex", gap:6, flexWrap:"wrap", alignItems:"center"}}>
+        <select className="input lhGoldBox" style={{width:"auto"}} aria-label={T("По какой дате")} value={dateF.field} onChange={e=>setDateF({...dateF, field:e.target.value})}>{LH_DATE_FIELDS.map(([k,t]) => <option key={k} value={k}>📅 {T(t)}</option>)}</select>
+        <select className="input lhGoldBox" style={{width:"auto"}} aria-label={T("Период")} value={dateF.period} onChange={e=>setDateF({...dateF, period:e.target.value})}>{LH_DATE_PERIODS.map(([k,t]) => <option key={k} value={k}>{T(t)}</option>)}</select>
+        {dateF.period === "custom" && <><input className="input lhGoldBox" type="date" aria-label={T("С")} style={{width:"auto"}} value={dateF.from} onChange={e=>setDateF({...dateF, from:e.target.value})}/><span>—</span><input className="input lhGoldBox" type="date" aria-label={T("По")} style={{width:"auto"}} value={dateF.to} onChange={e=>setDateF({...dateF, to:e.target.value})}/></>}
+        {dateF.period !== "all" && <McBtn tone="plain" style={{minHeight:38}} onClick={()=>setDateF({...dateF, period:"all", from:"", to:""})}>✕ {T("Сбросить дату")}</McBtn>}
+      </span>
     </div>}
-    {(search.trim() || zkF !== "Все") && <p className="lhSub" style={{fontSize:13, margin:"-4px 0 10px"}}>{lhAmountOf(search) > 0 ? `${T("Бюджет около")} ${amMoney(lhAmountOf(search))} (±10%)` : ""}{lhAmountOf(search) > 0 && zkF !== "Все" ? " · " : ""}{zkF !== "Все" ? `${T("ЖК")}: ${zkF} — ${T("в заметке, запросе или уже отправляли квартиры")}` : ""}{lhAmountOf(search) > 0 || zkF !== "Все" ? " · " : ""}{T("найдено")}: {filtered.length}{(() => { const c = {}; filtered.forEach(x => { const st = lhCanon(x.l.status); c[st] = (c[st]||0) + 1; }); const parts = Object.entries(c); return parts.length > 1 ? ` (${parts.map(([st,n]) => `${T(st)} ${n}`).join(", ")})` : parts.length === 1 ? ` (${T(parts[0][0])})` : ""; })()}</p>}
+    {(search.trim() || zkF !== "Все" || dateF.period !== "all") && <p className="lhSub" style={{fontSize:13, margin:"-4px 0 10px"}}>{lhAmountOf(search) > 0 ? `${T("Бюджет около")} ${amMoney(lhAmountOf(search))} (±10%)` : ""}{lhAmountOf(search) > 0 && zkF !== "Все" ? " · " : ""}{zkF !== "Все" ? `${T("ЖК")}: ${zkF} — ${T("в заметке, запросе или уже отправляли квартиры")}` : ""}{lhAmountOf(search) > 0 || zkF !== "Все" ? " · " : ""}{dateF.period !== "all" ? `${T(LH_DATE_FIELDS.find(f=>f[0]===dateF.field)[1])}: ${dateF.period === "custom" ? `${dateF.from ? dateF.from.split("-").reverse().join(".") : "…"} — ${dateF.to ? dateF.to.split("-").reverse().join(".") : "…"}` : T(LH_DATE_PERIODS.find(f=>f[0]===dateF.period)[1]).toLowerCase()} · ` : ""}{T("найдено")}: {filtered.length}{(() => { const c = {}; filtered.forEach(x => { const st = lhCanon(x.l.status); c[st] = (c[st]||0) + 1; }); const parts = Object.entries(c); return parts.length > 1 ? ` (${parts.map(([st,n]) => `${T(st)} ${n}`).join(", ")})` : parts.length === 1 ? ` (${T(parts[0][0])})` : ""; })()}</p>}
     <div className="lhNoWrap" style={{display:"flex", gap:6, marginBottom:14}}>
       {[["fresh","С новыми объектами","lime"],["overdue","Просрочено","red"],["noaction","Без действия","sun"],...(isAdmin?[["mine","Мои","blue"]]:[])].map(([k,t,c]) => { const n = items.filter(x => k==="fresh"?x.fresh:k==="overdue"?x.overdue:k==="noaction"?x.noAction:x.l.manager_email===me).length;
         return <button key={k} onClick={()=>setQuick(quick===k?"":k)} style={{minHeight:36, padding:"0 12px", borderRadius:999, cursor:"pointer", fontWeight:850, border:`1.5px solid ${MC[c].c}`, background:quick===k?MC[c].c:MC[c].bg, color:quick===k?(["lime","sun"].includes(c)?"#1a1a05":"#fff"):MC[c].ink}}>{T(t)} {n}</button>; })}
