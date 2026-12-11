@@ -1,4 +1,4 @@
-// lead-inbox v7 (28.11.2026; v7: дата лида задним числом — lead_date из бота/CRM, action set_date; v6: заявки с сайта platform site, kind form; v3: телефон из профиля / «О себе», ссылка на профиль; v4: сотрудники агентства — не лиды; v5: приём формы из Make) — входящие из соцсетей → «Нераспределённые лиды» → лид менеджеру.
+// lead-inbox v8 (11.12.2026; v8: action set_contact — администратор исправляет имя и телефон у нового обращения (бот мог прочитать цифры неверно); v7: дата лида задним числом — lead_date из бота/CRM, action set_date; v6: заявки с сайта platform site, kind form; v3: телефон из профиля / «О себе», ссылка на профиль; v4: сотрудники агентства — не лиды; v5: приём формы из Make) — входящие из соцсетей → «Нераспределённые лиды» → лид менеджеру.
 // Кто шлёт: Make (Instagram / Facebook / TikTok, несколько аккаунтов), telegram-private (личка и комментарии каналов), meta-webhook, site-api (форма сайта), tiktok-screens-bot.
 // Приём: заголовок x-inbox-key (или ?key=) = crm_private_settings.lead_inbox_key.
 //   Тело: { platform, account, kind: "dm"|"comment"|"form", external_id, from_id?, nick?, name?, phone?, text, post_url?, at?, lead_date? } или массив.
@@ -11,6 +11,7 @@
 //  • у аккаунта задан менеджер (lead_inbox_accounts.manager_email) → лид сразу ему, минуя «Нераспределённые».
 // Действия администратора (вход в CRM, директор / тех. отдел): { action: "assign", id, manager_email } | { action: "reject", id }.
 //   { action: "set_date", id, lead_date: "YYYY-MM-DD" | null } — дата лида задним числом (только «Новые»).
+//   { action: "set_contact", id, name?, phone? } — исправить имя / телефон (только «Новые»); заново ищет клиента с этим номером в CRM.
 //   assign создаёт лид «Новый Лид» на менеджера со всем текстом клиента; карточки существующих клиентов не меняются
 //   (новый лид связывается с ними через lead_duplicates, status added).
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -130,7 +131,7 @@ Deno.serve(async (req) => {
   if (!b) return json({ error: "нужен JSON или форма" }, 400);
 
   // администратор из CRM: отдать / отклонить / дата лида
-  if (b.action === "assign" || b.action === "reject" || b.action === "set_date") {
+  if (b.action === "assign" || b.action === "reject" || b.action === "set_date" || b.action === "set_contact") {
     const auth = req.headers.get("Authorization") || "";
     const user = createClient(URL_, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
     const [{ data: isTech }, { data: isDir }, { data: me }] = await Promise.all([user.rpc("crm_is_tech"), user.rpc("crm_is_director"), user.rpc("crm_my_email")]);
@@ -141,6 +142,27 @@ Deno.serve(async (req) => {
       if (b.lead_date && !d) return json({ ok: false, error: "Дата не может быть в будущем" });
       const { data, error } = await db.from("inbox_leads").update({ lead_date: d }).eq("id", Number(b.id)).eq("agency_id", AG).eq("status", "new").select("id").maybeSingle();
       return json({ ok: !error && !!data, lead_date: d, error: error?.message || (!data ? "Дату можно менять только у новых обращений" : undefined) });
+    }
+    if (b.action === "set_contact") {
+      const { data: r } = await db.from("inbox_leads").select("*").eq("id", Number(b.id)).eq("agency_id", AG).maybeSingle();
+      if (!r) return json({ ok: false, error: "Обращение не найдено" });
+      if (r.status !== "new") return json({ ok: false, error: "Исправлять можно только новые обращения" });
+      const name = String(b.name ?? r.name ?? "").trim().slice(0, 120) || null;
+      const rawPhone = String(b.phone ?? "").trim();
+      let phone: string | null = r.phone;
+      if (b.phone !== undefined) {
+        if (!rawPhone) phone = null;
+        else { const d = rawPhone.replace(/\D/g, ""); phone = phoneOf(rawPhone) || (d.length === 9 ? phoneOf("0" + d) : null);
+          if (!phone) return json({ ok: false, error: "Номер не похож на телефон. Пример: 067 123 45 67 или +380671234567" }); }
+      }
+      if (!phone && !r.nick) return json({ ok: false, error: "Нужен телефон или ник клиента" });
+      const byPhone = phone ? (await db.rpc("lead_find_by_phone", { p_agency: AG, p_last9: last9(phone) })).data?.[0] || null : null;
+      const changes = [r.name !== name ? `имя: ${r.name || "—"} → ${name || "—"}` : "", r.phone !== phone ? `телефон: ${r.phone || "—"} → ${phone || "—"}` : ""].filter(Boolean);
+      if (!changes.length) return json({ ok: true, name, phone, existing_lead_id: r.existing_lead_id });
+      const stamp = new Date().toLocaleString("uk-UA", { timeZone: "Europe/Kiev", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+      const { error } = await db.from("inbox_leads").update({ name, phone, existing_lead_id: byPhone?.id ?? null,
+        messages: `${r.messages}\n\n✏️ Исправлено вручную (${me}, ${stamp}): ${changes.join("; ")}` }).eq("id", r.id).eq("status", "new");
+      return json({ ok: !error, error: error?.message, name, phone, existing_lead_id: byPhone?.id ?? null, note: changes.join("; ") });
     }
     const { error } = await db.from("inbox_leads").update({ status: "rejected", assigned_by: String(me), decided_at: new Date().toISOString() }).eq("id", Number(b.id)).eq("status", "new");
     return json({ ok: !error, error: error?.message });
