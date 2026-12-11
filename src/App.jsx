@@ -418,7 +418,7 @@ Object.assign(uiCalendar.uk, {"мес":"міс", "ПВ":"ПВ", "ПВ мин.":"
   "Клиентов у менеджера":"Клієнтів у менеджера", "Передать всю базу":"Передати всю базу", "Не удалось выгрузить базу":"Не вдалося вивантажити базу", "Не удалось передать базу":"Не вдалося передати базу",
   "Клиенты, объекты, запланированные события и сделки перейдут новому менеджеру. История сохранится.":"Клієнти, об'єкти, заплановані події та угоди перейдуть новому менеджеру. Історія збережеться.",
   "также перейдут его объекты, запланированные события и сделки":"також перейдуть його об'єкти, заплановані події та угоди",
-  "Все квартиры":"Усі квартири", "Все условия":"Усі умови", "Имя, телефон, сумма, ЖК…":"Ім'я, телефон, сума, ЖК…", "Все ЖК":"Усі ЖК", "Этаж от":"Поверх від", "Этаж до":"Поверх до", "любой":"будь-який", "этаж":"поверх", "Исправить имя и телефон":"Виправити ім'я та телефон", "Исправлено":"Виправлено", "Без изменений":"Без змін", "Сверьте номер со скриншотом. Исправление запишется в текст обращения, CRM заново проверит, есть ли такой клиент.":"Звірте номер зі скриншотом. Виправлення запишеться в текст звернення, CRM знову перевірить, чи є такий клієнт.", "Дата добавления":"Дата додавання", "Последнее касание":"Останній дотик", "Любая дата":"Будь-яка дата", "Вчера":"Вчора", "Завтра":"Завтра", "Эта неделя":"Цей тиждень", "Последние 7 дней":"Останні 7 днів", "Последние 30 дней":"Останні 30 днів", "Этот месяц":"Цей місяць", "Прошлый месяц":"Минулий місяць", "Не указана":"Не вказана", "Свой период…":"Свій період…", "Сбросить дату":"Скинути дату", "По какой дате":"За якою датою", "Период":"Період", "С":"З", "По":"По", "Через 2 дня":"Через 2 дні", "Через 3 дня":"Через 3 дні", "Через неделю":"Через тиждень", "День":"День", "Убрать":"Прибрати", "Назначить дату и время":"Призначити дату й час", "Перенести":"Перенести", "Назначить":"Призначити", "Следующее действие для выбранных":"Наступна дія для вибраних", "Все найденные":"Усі знайдені", "из описания":"з опису", "Бюджет около":"Бюджет близько", "в заметке, запросе или уже отправляли квартиры":"у нотатці, запиті або вже надсилали квартири", "найдено":"знайдено", "Введите сумму":"Введіть суму", "Сумма":"Сума", "Скачать":"Завантажити", "Открыть файл":"Відкрити файл", "Открываем файл…":"Відкриваємо файл…", "Этот тип файла нельзя посмотреть в CRM — скачайте его.":"Цей тип файлу не можна переглянути в CRM — завантажте його.", "Не удалось открыть файл в CRM — скачайте его.":"Не вдалося відкрити файл у CRM — завантажте його.", "макс. срок":"макс. строк", "кв.":"кв.", "Только 100% оплата":"Лише 100% оплата", "Рассрочка до":"Розстрочка до",
+  "Все квартиры":"Усі квартири", "Все условия":"Усі умови", "Имя, телефон, сумма, ЖК…":"Ім'я, телефон, сума, ЖК…", "Все ЖК":"Усі ЖК", "Что запланировать":"Що запланувати", "Запланировать действие":"Запланувати дію", "перенесено":"перенесено", "выполнено":"виконано", "Этаж от":"Поверх від", "Этаж до":"Поверх до", "любой":"будь-який", "этаж":"поверх", "Исправить имя и телефон":"Виправити ім'я та телефон", "Исправлено":"Виправлено", "Без изменений":"Без змін", "Сверьте номер со скриншотом. Исправление запишется в текст обращения, CRM заново проверит, есть ли такой клиент.":"Звірте номер зі скриншотом. Виправлення запишеться в текст звернення, CRM знову перевірить, чи є такий клієнт.", "Дата добавления":"Дата додавання", "Последнее касание":"Останній дотик", "Любая дата":"Будь-яка дата", "Вчера":"Вчора", "Завтра":"Завтра", "Эта неделя":"Цей тиждень", "Последние 7 дней":"Останні 7 днів", "Последние 30 дней":"Останні 30 днів", "Этот месяц":"Цей місяць", "Прошлый месяц":"Минулий місяць", "Не указана":"Не вказана", "Свой период…":"Свій період…", "Сбросить дату":"Скинути дату", "По какой дате":"За якою датою", "Период":"Період", "С":"З", "По":"По", "Через 2 дня":"Через 2 дні", "Через 3 дня":"Через 3 дні", "Через неделю":"Через тиждень", "День":"День", "Убрать":"Прибрати", "Назначить дату и время":"Призначити дату й час", "Перенести":"Перенести", "Назначить":"Призначити", "Следующее действие для выбранных":"Наступна дія для вибраних", "Все найденные":"Усі знайдені", "из описания":"з опису", "Бюджет около":"Бюджет близько", "в заметке, запросе или уже отправляли квартиры":"у нотатці, запиті або вже надсилали квартири", "найдено":"знайдено", "Введите сумму":"Введіть суму", "Сумма":"Сума", "Скачать":"Завантажити", "Открыть файл":"Відкрити файл", "Открываем файл…":"Відкриваємо файл…", "Этот тип файла нельзя посмотреть в CRM — скачайте его.":"Цей тип файлу не можна переглянути в CRM — завантажте його.", "Не удалось открыть файл в CRM — скачайте его.":"Не вдалося відкрити файл у CRM — завантажте його.", "макс. срок":"макс. строк", "кв.":"кв.", "Только 100% оплата":"Лише 100% оплата", "Рассрочка до":"Розстрочка до",
   "Срок":"Строк", "есть только в секциях":"є лише в секціях",
   "Новостройки под клиента":"Новобудови під клієнта", "вариантов в":"варіантів у", "нет вариантов":"немає варіантів", "Условия клиента":"Умови клієнта",
   "В карточке нет условий оплаты — укажите первый взнос, платёж в месяц или бюджет":"У картці немає умов оплати — вкажіть перший внесок, платіж на місяць або бюджет",
@@ -3357,8 +3357,11 @@ function LeadsViewSettings({V, isAdmin, lang="ru", onClose}){
 const ncPad = n => String(n).padStart(2, "0");
 const ncDay = d => `${d.getFullYear()}-${ncPad(d.getMonth()+1)}-${ncPad(d.getDate())}`;
 const ncFmt = d => `${ncDay(d)} ${ncPad(d.getHours())}:${ncPad(d.getMinutes())}`;
-function NextContactPicker({value, onSave, onClose, lang = "ru", title}){
+const LC_EV_ICON = {"Звонок":"📞", "Встреча":"🤝", "Показ":"🏠", "Задача":"✅"};
+function NextContactPicker({value, onSave, onClose, lang = "ru", title, withType = false, initType = "Звонок"}){
   const T = t => tr(lang, t);
+  // withType: что за действие (звонок / встреча / показ / задача) + что сделать — попадает в календарь
+  const [kind, setKind] = useState(initType); const [what, setWhat] = useState("");
   const cur = calParseLeadNext(value);
   const base = cur || (() => { const d = new Date(Date.now() + 86400000); d.setHours(10, 0, 0, 0); return d; })();
   const [day, setDay] = useState(ncDay(base)); const [time, setTime] = useState(`${ncPad(base.getHours())}:${ncPad(base.getMinutes())}`);
@@ -3366,10 +3369,13 @@ function NextContactPicker({value, onSave, onClose, lang = "ru", title}){
   const days = [[T("Сегодня"), shift(0)], [T("Завтра"), shift(1)], [T("Через 2 дня"), shift(2)], [T("Через 3 дня"), shift(3)], [T("Через неделю"), shift(7)]];
   const times = ["09:00","10:00","11:00","12:00","14:00","15:00","16:00","18:00","19:00"];
   const chip = on => ({minHeight:40, padding:"0 12px", borderRadius:12, cursor:"pointer", fontWeight:850, border:`1.5px solid ${on ? "#F5C518" : "#3f3f46"}`, background:on ? "#F5C518" : "transparent", color:on ? "#1a1a05" : "inherit"});
-  const save = () => { if(!day) return; onSave(`${day} ${time || "10:00"}`); };
+  const save = () => { if(!day) return; onSave(`${day} ${time || "10:00"}`, withType ? {type:kind, title:what.trim()} : null); };
   return createPortal(<div onMouseDown={e => { if(e.target === e.currentTarget) onClose(); }} style={{position:"fixed", inset:0, zIndex:4000, background:"rgba(0,0,0,.6)", display:"flex", alignItems:"flex-end", justifyContent:"center"}}>
     <div role="dialog" aria-label={T("Следующий контакт")} style={{width:"min(520px, 100%)", maxHeight:"92vh", overflowY:"auto", background:"var(--card, #17171a)", color:"var(--text, #f4f4f5)", borderRadius:"22px 22px 0 0", padding:"16px 16px calc(16px + env(safe-area-inset-bottom))", display:"grid", gap:12, boxShadow:"0 -10px 40px rgba(0,0,0,.5)"}}>
       <div style={{display:"flex", alignItems:"center", gap:8}}><b style={{flex:1, fontSize:18}}>⏰ {title || T("Следующий контакт")}</b><button type="button" onClick={onClose} aria-label={T("Закрыть")} style={{minWidth:40, minHeight:40, borderRadius:12, border:0, background:"#27272a", color:"inherit", fontSize:18, cursor:"pointer"}}>✕</button></div>
+      {withType && <><b className="muted" style={{fontSize:13}}>{T("Что запланировать")}</b>
+        <div style={{display:"grid", gridTemplateColumns:"repeat(4, minmax(0,1fr))", gap:6}}>{[["Звонок","📞"],["Встреча","🤝"],["Показ","🏠"],["Задача","✅"]].map(([k, ic]) => <button type="button" key={k} style={{...chip(kind === k), padding:"6px 4px", minHeight:52, display:"grid", gap:2, justifyItems:"center", fontSize:13}} onClick={() => setKind(k)}><span style={{fontSize:18}} aria-hidden="true">{ic}</span>{T(k)}</button>)}</div>
+        <input className="input" value={what} onChange={e => setWhat(e.target.value)} placeholder={T("Что нужно сделать…")} style={{minHeight:46, fontSize:16}}/></>}
       <b className="muted" style={{fontSize:13}}>{T("День")}</b>
       <div style={{display:"flex", gap:6, flexWrap:"wrap"}}>{days.map(([t, v]) => <button type="button" key={t} style={chip(day === v)} onClick={() => setDay(v)}>{t}</button>)}</div>
       <input className="input" type="date" value={day} onChange={e => setDay(e.target.value)} aria-label={T("Дата")} style={{minHeight:46, fontSize:16}}/>
@@ -3853,7 +3859,7 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
   </div>;
 }
 
-function LeadModal({lead,setLeads,setEvents,setHelp,help,onClose,role,users,currentProfile,onOpenLead,onOpenProperty,om,properties=[],agencyName="",lang="ru"}) {
+function LeadModal({lead,setLeads,events=[],setEvents,setHelp,help,onClose,role,users,currentProfile,onOpenLead,onOpenProperty,om,properties=[],agencyName="",lang="ru"}) {
   // открыть сразу нужный блок (например, «Автоподбор» из раздела «Лиды»)
   useEffect(() => { if(lead?._openTab !== "automatch") return; const t = setTimeout(() => document.getElementById(`am-block-${Number(lead.id)}`)?.scrollIntoView({behavior:"smooth", block:"start"}), 600); return () => clearTimeout(t); }, [lead?.id]);
   const [local,setLocal] = useState(lead);
@@ -3948,7 +3954,10 @@ function LeadModal({lead,setLeads,setEvents,setHelp,help,onClose,role,users,curr
   const curIdx = stageList.indexOf(lhCanon(local.status));
   const nextAt = calParseLeadNext(local.nextContact);
   const overdue = !!(nextAt && nextAt < new Date());
-  const [ncOpen,setNcOpen] = useState(false);
+  const [ncOpen,setNcOpen] = useState(false); // true — новое действие; {id,type,at} — перенос события
+  // запланированные действия этого клиента из календаря (не выполненные), ближайшие сверху
+  const myEvents = (events || []).filter(e => String(e.leadId) === String(local.id) && e.status !== "done" && e.status !== "cancelled" && e.date)
+    .sort((a, b) => `${a.date} ${a.time || ""}`.localeCompare(`${b.date} ${b.time || ""}`)).slice(0, 10);
   // этап меняется сразу (как в Битрикс24) и пишется в историю
   const setStage = st => { if(st === lhCanon(local.status)) return;
     addLeadHistory(local, "stage", `${T("Этап")}: ${T(local.status)} → ${T(st)}`, currentProfile).then(addHist);
@@ -4050,10 +4059,20 @@ function LeadModal({lead,setLeads,setEvents,setHelp,help,onClose,role,users,curr
             </div>
           </section>
           <section style={{display:"grid", gap:8}}>
-            <div style={{display:"flex", alignItems:"center", gap:8}}><b style={{flex:1}}>{T("Запланировано")}</b><McBtn tone="plain" style={{minHeight:36}} onClick={()=>setNcOpen(true)}>📅 {nextAt ? T("Перенести") : T("Назначить")}</McBtn></div>
-            {ncOpen && <NextContactPicker lang={lang} value={local.nextContact} onClose={()=>setNcOpen(false)} onSave={v => { setNcOpen(false); setLocal(prev => ({...prev, nextContact:v}));
+            <div style={{display:"flex", alignItems:"center", gap:8}}><b style={{flex:1}}>{T("Запланировано")}</b><McBtn tone="dark" style={{minHeight:40, background:"#F5C518", borderColor:"#F5C518", color:"#0b0b0c"}} onClick={()=>setNcOpen(true)}>＋ {T("Запланировать")}</McBtn></div>
+            {ncOpen && <NextContactPicker lang={lang} withType initType={ncOpen === true ? "Звонок" : ncOpen.type} value={ncOpen === true ? local.nextContact : ncOpen.at} title={ncOpen !== true ? T("Перенести") : T("Запланировать действие")} onClose={()=>setNcOpen(false)} onSave={(v, act) => { const moving = ncOpen !== true ? ncOpen : null; setNcOpen(false);
+              if(v && act){ const [d, tm] = v.split(" ");
+                if(moving) setEvents(prev => prev.map(e => e.id === moving.id ? {...e, type:act.type, title:act.title || e.title || `${act.type} — ${local.name}`, date:d, time:tm, notified:false} : e));
+                else setEvents(prev => [{id:"EV-"+Date.now(), leadId:local.id, client:local.name, type:act.type, title:act.title || `${act.type} — ${local.name}`, date:d, time:tm, reminder:60, sound:"classic", manager:currentProfile?.full_name || currentProfile?.name || local.manager || "", manager_email:currentProfile?.email || local.manager_email || "", notified:false}, ...prev]); }
               if(isDbLeadId(local.id)) setLeads(prev => prev.map(l => String(l.id)===String(local.id) ? {...l, nextContact:v} : l)); // сохраняется сразу, без «Сохранить клиента»
-              if(v) addLeadHistory(local, "event", `${T("Следующий контакт")}: ${lhDate(calParseLeadNext(v), lang)}`, currentProfile).then(addHist); }}/>}
+              if(v) addLeadHistory(local, "event", `${act ? T(act.type) : T("Следующий контакт")}: ${lhDate(calParseLeadNext(v), lang)}${act?.title ? " — " + act.title : ""}${moving ? ` (${T("перенесено")})` : ""}`, currentProfile).then(addHist); }}/>}
+            {myEvents.length > 0 && <div style={{display:"grid", gap:8}}>{myEvents.map(e => { const at = calParseLeadNext(`${e.date} ${e.time || "10:00"}`); const late = at && at < new Date();
+              return <div key={e.id} style={{padding:"10px 12px", borderRadius:14, background:late ? MC.red.bg : "#17171a", color:late ? MC.red.ink : "inherit", border:`1.5px solid ${late ? MC.red.c : "#3f3f46"}`, display:"flex", gap:10, alignItems:"center", flexWrap:"wrap"}}>
+                <span style={{fontSize:22}} aria-hidden="true">{LC_EV_ICON[e.type] || "📌"}</span>
+                <span style={{flex:"1 1 160px", minWidth:0, display:"grid"}}><b>{T(e.type)} · {at ? lhDate(at, lang) : `${e.date} ${e.time || ""}`}</b>{e.title && e.title !== `${e.type} — ${local.name}` && <small style={{opacity:.85}}>{e.title}</small>}</span>
+                <McBtn tone="plain" style={{minHeight:38}} onClick={()=>setNcOpen({id:e.id, type:e.type, at:`${e.date} ${e.time || "10:00"}`})}>📅 {T("Перенести")}</McBtn>
+                <McBtn tone="plain" style={{minHeight:38}} onClick={()=>{ setEvents(prev => prev.map(x => x.id === e.id ? {...x, status:"done"} : x)); addLeadHistory(local, "event", `✓ ${T(e.type)} ${T("выполнено")}${e.title && e.title !== `${e.type} — ${local.name}` ? " — " + e.title : ""}`, currentProfile).then(addHist); }}>✓ {T("Выполнено")}</McBtn>
+              </div>; })}</div>}
             {nextAt ? <div style={{padding:"12px 14px", borderRadius:14, background:overdue?MC.red.bg:"#1E3A8A", color:overdue?MC.red.ink:"#fff", display:"flex", gap:10, alignItems:"center", flexWrap:"wrap"}}>
                 <b style={{flex:1}}>{overdue?"⚠ ":"⏰ "}{T("Следующий контакт")}: {lhDate(nextAt, lang)}</b>
                 <McBtn tone="plain" style={{minHeight:38}} onClick={()=>{ setLocal({...local, nextContact:""}); if(isDbLeadId(local.id)) setLeads(prev => prev.map(l => String(l.id)===String(local.id) ? {...l, nextContact:""} : l)); addLeadHistory(local, "event", T("Касание выполнено"), currentProfile).then(addHist); }}>✓ {T("Выполнено")}</McBtn></div>
@@ -12984,7 +13003,7 @@ export default function App(){
         {currentProfile?.email&&<ClientReactionNotifier me={currentProfile.email} onOpenLead={openLeadById} lang={lang}/>}
         {currentProfile?.email&&!omList&&<ObjectMatchNotifier om={om} properties={properties} onOpenLead={openLeadById} onOpenProperty={setProperty} lang={lang}/>}
         {omList&&<ObjectMatchList om={om} isAdmin={["Администратор директор","Администратор тех отдел"].includes(role)} lang={lang} properties={properties} onOpenLead={id=>{setOmList(false);openLeadById(id);}} onOpenProperty={p=>{setOmList(false);setProperty(p);}} onClose={()=>setOmList(false)}/>}
-        {lead&&<LeadModal key={lead.id} om={om} onOpenProperty={setProperty} onOpenLead={openLeadById} lead={lead} setLeads={setLeads} setEvents={setEvents} setHelp={setHelp} help={help} onClose={()=>setLead(null)} role={role} users={users} currentProfile={currentProfile} properties={properties} agencyName={agencyName} lang={lang}/>} 
+        {lead&&<LeadModal key={lead.id} om={om} onOpenProperty={setProperty} onOpenLead={openLeadById} lead={lead} setLeads={setLeads} events={events} setEvents={setEvents} setHelp={setHelp} help={help} onClose={()=>setLead(null)} role={role} users={users} currentProfile={currentProfile} properties={properties} agencyName={agencyName} lang={lang}/>} 
         {property&&<PropertyModal property={property} setProperties={setProperties} onClose={()=>setProperty(null)} users={users} currentProfile={currentProfile} role={role} lang={lang} agencyName={agencyName} theme={theme} leads={visibleLeads} recordActivity={recordManagerActivity}/>}  
       </main>
     </div>
