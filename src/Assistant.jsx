@@ -23,9 +23,9 @@ const UK = {
   "Скажите «да» или нажмите кнопку":"Скажіть «так» або натисніть кнопку", "последняя ошибка":"остання помилка", "Сохранено":"Збережено", "Проверяю ключ…":"Перевіряю ключ…",
 };
 const PROV_HELP = {
-  openai: {free:"Бесплатно — только если в кабинете OpenAI доступны бесплатные токены (Settings → Data controls → Sharing). Иначе нужен баланс от $5.",
+  openai: {free:"⚠ Подписка ChatGPT (Plus) сюда НЕ входит — у API отдельный баланс. Без пополнения от $5 OpenAI не отвечает (бесплатные токены дают не всем аккаунтам).",
     steps:["Откройте platform.openai.com и войдите тем же аккаунтом, что в ChatGPT", "API keys → Create new secret key", "Скопируйте ключ (sk-…) и вставьте сюда"], url:"https://platform.openai.com/api-keys"},
-  gemini: {free:"Есть бесплатный уровень с ограничением запросов (на бесплатном уровне Google может использовать данные для улучшения сервиса).",
+  gemini: {free:"✅ БЕСПЛАТНО: ключ за 1 минуту, без карты. Есть ограничение запросов в минуту/день (на бесплатном уровне Google может использовать данные для улучшения сервиса).",
     steps:["Откройте aistudio.google.com", "Get API key → Create API key", "Скопируйте ключ (AIza…) и вставьте сюда"], url:"https://aistudio.google.com/apikey"},
   openrouter: {free:"Модели с пометкой (free) — бесплатно, с дневным лимитом. Помощник сам выберет бесплатную модель.",
     steps:["Откройте openrouter.ai и зарегистрируйтесь", "Keys → Create Key", "Скопируйте ключ (sk-or-…) и вставьте сюда"], url:"https://openrouter.ai/keys"},
@@ -55,6 +55,7 @@ export default function AssistantPage({currentProfile, lang = "ru", onOpenLead})
   const store = `ai_chat_${me}`;
   const [st, setSt] = useState(null);        // статус подключения
   const [view, setView] = useState("chat");  // chat | settings
+  const [initProv, setInitProv] = useState(null);
   const [msgs, setMsgs] = useState(() => { try { return JSON.parse(localStorage.getItem(store) || "[]"); } catch { return []; } });
   const [text, setText] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   const [listening, setListening] = useState(false); const recRef = useRef(null); const endRef = useRef(null);
@@ -132,7 +133,7 @@ export default function AssistantPage({currentProfile, lang = "ru", onOpenLead})
   micRef.current = mic;
 
   if(!st) return <div className="card" style={{padding:20}}>…</div>;
-  if(view === "settings") return <AssistantSettings st={st} T={T} onBack={st.connected ? () => setView("chat") : null} onChanged={async (go) => { const r = await call({action:"status"}); setSt(r); if(go && r.connected) setView("chat"); }}/>;
+  if(view === "settings") return <AssistantSettings st={st} T={T} initProv={initProv} onBack={st.connected ? () => setView("chat") : null} onChanged={async (go) => { const r = await call({action:"status"}); setSt(r); if(go && r.connected) setView("chat"); }}/>;
 
   const chips = [T("Что у меня сегодня?"), `${T("Новый клиент")}: `, `${T("Подбор новостроек")} для `, `${T("Сводка по клиенту")} `];
   return <div style={{display:"grid", gridTemplateRows:"auto 1fr auto", minHeight:"calc(100vh - 210px)", gap:0, maxWidth:760, margin:"0 auto"}}>
@@ -158,7 +159,10 @@ export default function AssistantPage({currentProfile, lang = "ru", onOpenLead})
             {(m.proposals || []).map((p, pi) => <Proposal key={p.id || pi} p={p} T={T} onYes={() => decide(mi, pi, true)} onNo={() => decide(mi, pi, false)} onOpen={onOpenLead}/>)}
           </div>)}
       {busy && <div style={{color:MUTED, fontSize:14}}>{T("Думаю…")}</div>}
-      {err && <div role="alert" style={{background:"rgba(239,68,68,.12)", color:"#fca5a5", borderRadius:12, padding:"10px 12px", fontSize:14}}>{err}</div>}
+      {err && <div role="alert" style={{background:"rgba(239,68,68,.12)", color:"#fca5a5", borderRadius:12, padding:"10px 12px", fontSize:14, display:"grid", gap:8}}>{err}
+        {/429|исчерпан|баланс/i.test(err) && st.provider === "openai" && <>
+          <span style={{color:"#fde68a"}}>{lang === "uk" ? "OpenAI не відповідає, поки на балансі API 0 $ (підписка ChatGPT сюди не входить). Безкоштовно працює Google Gemini:" : "OpenAI не отвечает, пока на балансе API 0 $ (подписка ChatGPT сюда не входит). Бесплатно работает Google Gemini:"}</span>
+          <button style={{...btn(true), justifySelf:"start"}} onClick={() => { setErr(""); setInitProv("gemini"); setView("settings"); }}>{lang === "uk" ? "Підключити безкоштовний Gemini" : "Подключить бесплатный Gemini"}</button></>}</div>}
       <div ref={endRef}/>
     </div>
 
@@ -197,8 +201,8 @@ function Proposal({p, T, onYes, onNo, onOpen}){
   </section>;
 }
 
-function AssistantSettings({st, T, onBack, onChanged}){
-  const [prov, setProv] = useState(st.provider || "openai"); const [key, setKey] = useState(""); const [busy, setBusy] = useState(false);
+function AssistantSettings({st, T, onBack, onChanged, initProv}){
+  const [prov, setProv] = useState(initProv || st.provider || "gemini"); const [key, setKey] = useState(""); const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(""); const [models, setModels] = useState(null); const [hide, setHide] = useState(st.hide_phones !== false);
   const h = PROV_HELP[prov] || PROV_HELP.openai;
   const connect = async () => { setBusy(true); setMsg(T("Проверяю ключ…")); const r = await call({action:"save_key", provider:prov, key, hide_phones:hide}); setBusy(false);
