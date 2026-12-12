@@ -19,7 +19,8 @@ const UK = {
   "Помощник ничего не удаляет и ничего не меняет без вашего «Да».":"Помічник нічого не видаляє і нічого не змінює без вашого «Так».",
   "Подключите свой ChatGPT или другой сервис, чтобы помощник заработал":"Підключіть свій ChatGPT або інший сервіс, щоб помічник запрацював",
   "Голосовой ввод в этом браузере не поддерживается — используйте микрофон на клавиатуре телефона":"Голосове введення в цьому браузері не підтримується — скористайтеся мікрофоном на клавіатурі телефону",
-  "Подключено":"Підключено", "последняя ошибка":"остання помилка", "Сохранено":"Збережено", "Проверяю ключ…":"Перевіряю ключ…",
+  "Подключено":"Підключено", "Озвучивать ответы":"Озвучувати відповіді", "Разговор":"Розмова", "Разговор голосом: после ответа микрофон включится сам":"Розмова голосом: після відповіді мікрофон увімкнеться сам",
+  "Скажите «да» или нажмите кнопку":"Скажіть «так» або натисніть кнопку", "последняя ошибка":"остання помилка", "Сохранено":"Збережено", "Проверяю ключ…":"Перевіряю ключ…",
 };
 const PROV_HELP = {
   openai: {free:"Бесплатно — только если в кабинете OpenAI доступны бесплатные токены (Settings → Data controls → Sharing). Иначе нужен баланс от $5.",
@@ -57,49 +58,90 @@ export default function AssistantPage({currentProfile, lang = "ru", onOpenLead})
   const [msgs, setMsgs] = useState(() => { try { return JSON.parse(localStorage.getItem(store) || "[]"); } catch { return []; } });
   const [text, setText] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   const [listening, setListening] = useState(false); const recRef = useRef(null); const endRef = useRef(null);
+  // голосовой режим: ответы озвучиваются; «Разговор» — после ответа микрофон включается сам; «да» / «нет» голосом подтверждают действия
+  const [speak, setSpeak] = useState(() => { try { return localStorage.getItem("ai_speak") !== "0"; } catch { return true; } });
+  const [convo, setConvo] = useState(false);
+  const msgsRef = useRef(msgs); useEffect(() => { msgsRef.current = msgs; }, [msgs]);
+  const convoRef = useRef(convo); useEffect(() => { convoRef.current = convo; }, [convo]);
+  const micRef = useRef(null);
+  useEffect(() => { try { localStorage.setItem("ai_speak", speak ? "1" : "0"); } catch {} if(!speak) try { window.speechSynthesis?.cancel(); } catch {} }, [speak]);
+  const say = (txt, then) => {
+    const synth = window.speechSynthesis; const clean = String(txt || "").replace(/\*\*/g, "").replace(/[#*_`>]/g, "").replace(/\$(\d)/g, "$1 долларов ").slice(0, 1200);
+    if(!speak || !synth || !clean.trim()){ then && then(); return; }
+    try { synth.cancel(); const u = new SpeechSynthesisUtterance(clean); u.lang = lang === "uk" ? "uk-UA" : "ru-RU";
+      const v = synth.getVoices().find(x => x.lang && x.lang.toLowerCase().startsWith(lang === "uk" ? "uk" : "ru")); if(v) u.voice = v;
+      u.rate = 1.05; u.onend = () => then && then(); u.onerror = () => then && then(); synth.speak(u); } catch { then && then(); } };
+  const listenAgain = () => { if(convoRef.current) setTimeout(() => micRef.current && micRef.current(), 300); };
   useEffect(() => { call({action:"status"}).then(r => { setSt(r); if(r.ok && !r.connected) setView("settings"); }); }, []);
   useEffect(() => { try { localStorage.setItem(store, JSON.stringify(msgs.slice(-40))); } catch {} endRef.current?.scrollIntoView({behavior:"smooth", block:"end"}); }, [msgs]);
 
-  const send = async (q) => {
+  const send = async (q, viaVoice = false) => {
     const t = String(q ?? text).trim(); if(!t || busy) return;
     setText(""); setErr("");
     const next = [...msgs, {role:"user", content:t, at:Date.now()}]; setMsgs(next); setBusy(true);
-    const history = next.filter(m => m.role === "user" || m.role === "assistant").slice(-14).map(m => ({role:m.role, content:m.content}));
+    const history = next.filter(m => (m.role === "user" || m.role === "assistant") && !m.local).slice(-14).map(m => ({role:m.role, content:m.content}));
     const r = await call({action:"chat", messages:history, lang});
     setBusy(false);
-    if(!r.ok){ setErr(r.error || "Ошибка"); return; }
-    setMsgs(m => [...m, {role:"assistant", content:r.reply || "", proposals:(r.proposals || []).map(p => ({...p, state:"new"})), at:Date.now()}]);
+    if(!r.ok){ setErr(r.error || "Ошибка"); if(viaVoice) say(r.error || "Ошибка"); return; }
+    const props = (r.proposals || []).map(p => ({...p, state:"new"}));
+    setMsgs(m => [...m, {role:"assistant", content:r.reply || "", proposals:props, at:Date.now()}]);
+    if(viaVoice) say(`${r.reply || ""}${props.length ? (lang === "uk" ? " Скажіть «так», щоб виконати, або «ні»." : " Скажите «да», чтобы выполнить, или «нет».") : ""}`, listenAgain);
+  };
+  // голосом: «да» / «нет» на ожидающие подтверждения действия, иначе — обычный вопрос помощнику
+  const YES = /^(да|так|ага|угу|давай|ок|окей|okay|yes|подтвержда|выполн|викона|делай|роби|верно|правильно|звісно|конечно)/i;
+  const NO = /^(нет|ні|не надо|не треба|отмена|отмени|скасу|стоп)/i;
+  const handleVoice = async (t) => {
+    const all = msgsRef.current; const mi = all.length - 1; const last = all[mi];
+    const pending = last && last.role === "assistant" ? (last.proposals || []).map((p, i) => [p, i]).filter(([p]) => p.state === "new") : [];
+    const w = t.trim().toLowerCase().replace(/[.,!?…]+/g, "");
+    if(pending.length && YES.test(w) && w.split(/\s+/).length <= 4){
+      setMsgs(m => [...m, {role:"user", content:t, at:Date.now(), local:true}]);
+      const done = [];
+      for(const [, pi] of pending){ const r = await decide(mi, pi, true); done.push(r?.ok ? r.text : (r?.error || "ошибка")); }
+      say((lang === "uk" ? "Готово. " : "Готово. ") + done.join(". "), listenAgain); return;
+    }
+    if(pending.length && NO.test(w) && w.split(/\s+/).length <= 4){
+      setMsgs(m => [...m, {role:"user", content:t, at:Date.now(), local:true}]);
+      for(const [, pi] of pending) await decide(mi, pi, false);
+      say(lang === "uk" ? "Скасовано." : "Отменил.", listenAgain); return;
+    }
+    send(t, true);
   };
   const decide = async (mi, pi, yes) => {
-    const p = msgs[mi].proposals[pi];
+    const p = msgsRef.current[mi].proposals[pi];
     const upd = (patch) => setMsgs(m => m.map((x, i) => i !== mi ? x : {...x, proposals:x.proposals.map((y, j) => j !== pi ? y : {...y, ...patch})}));
-    if(!yes){ upd({state:"cancelled"}); return; }
+    if(!yes){ upd({state:"cancelled"}); return {ok:true}; }
     upd({state:"busy"});
     const r = await call({action:"exec", proposal:{kind:p.kind, args:p.args}});
     if(!r.ok) upd({state:"new", error:r.error || "Ошибка"}); else upd({state:"done", result:r.text, lead_id:r.lead_id, error:""});
+    return r;
   };
   // голос: встроенное распознавание телефона/браузера (бесплатно)
   const mic = () => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if(!SR){ setErr(T("Голосовой ввод в этом браузере не поддерживается — используйте микрофон на клавиатуре телефона")); return; }
     if(listening){ try { recRef.current?.stop(); } catch {} return; }
+    try { window.speechSynthesis?.cancel(); } catch {}
     const rec = new SR(); recRef.current = rec; rec.lang = lang === "uk" ? "uk-UA" : "ru-RU"; rec.interimResults = true; rec.continuous = false;
     let finalText = "";
     rec.onresult = (e) => { let interim = ""; for(let i = e.resultIndex; i < e.results.length; i++){ const r = e.results[i]; if(r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript; } setText((finalText + interim).trim()); };
     rec.onerror = (e) => { setListening(false); if(e.error !== "no-speech" && e.error !== "aborted") setErr(`Микрофон: ${e.error}`); };
-    rec.onend = () => { setListening(false); if(finalText.trim()) send(finalText.trim()); };
+    rec.onend = () => { setListening(false); if(finalText.trim()){ setText(""); handleVoice(finalText.trim()); } };
     setErr(""); setListening(true); try { rec.start(); } catch { setListening(false); }
   };
+  micRef.current = mic;
 
   if(!st) return <div className="card" style={{padding:20}}>…</div>;
   if(view === "settings") return <AssistantSettings st={st} T={T} onBack={st.connected ? () => setView("chat") : null} onChanged={async (go) => { const r = await call({action:"status"}); setSt(r); if(go && r.connected) setView("chat"); }}/>;
 
   const chips = [T("Что у меня сегодня?"), `${T("Новый клиент")}: `, `${T("Подбор новостроек")} для `, `${T("Сводка по клиенту")} `];
   return <div style={{display:"grid", gridTemplateRows:"auto 1fr auto", minHeight:"calc(100vh - 210px)", gap:0, maxWidth:760, margin:"0 auto"}}>
-    <div style={{display:"flex", alignItems:"center", gap:12, padding:"6px 2px 12px", borderBottom:`1px solid ${LINE}`}}>
+    <div style={{display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", padding:"6px 2px 12px", borderBottom:`1px solid ${LINE}`}}>
       <div aria-hidden="true" style={{width:42, height:42, borderRadius:12, background:GOLD, color:INK, display:"grid", placeItems:"center", fontSize:22}}>✨</div>
       <div style={{flex:1, minWidth:0}}><b style={{fontSize:18}}>{T("Помощник")}</b>
         <div style={{fontSize:12, fontWeight:700, color:st.last_error ? "#f87171" : "#a3e635"}}>● {st.provider_label} · {st.model}{st.last_error ? ` · ${T("последняя ошибка")}: ${st.last_error}` : ""}</div></div>
+      <button aria-pressed={speak} title={T("Озвучивать ответы")} aria-label={T("Озвучивать ответы")} style={{...chip, minHeight:40, ...(speak ? {borderColor:GOLD, color:GOLD} : {})}} onClick={() => setSpeak(!speak)}>{speak ? "🔊" : "🔇"}</button>
+      <button aria-pressed={convo} title={T("Разговор голосом: после ответа микрофон включится сам")} style={{...chip, minHeight:40, ...(convo ? {borderColor:GOLD, background:GOLD, color:INK} : {})}} onClick={() => { const v = !convo; setConvo(v); if(v){ setSpeak(true); if(!listening) mic(); } }}>🎧 {T("Разговор")}</button>
       {msgs.length > 0 && <button style={{...chip, minHeight:40}} onClick={() => { if(window.confirm(T("Очистить чат") + "?")) setMsgs([]); }}>{T("Очистить чат")}</button>}
       <button aria-label={T("Настройки")} style={{...btn(false), width:44, padding:0}} onClick={() => setView("settings")}>⚙</button>
     </div>
