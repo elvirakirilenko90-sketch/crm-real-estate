@@ -1,4 +1,4 @@
-// ai-assistant v2 (12.12.2026; v2: даты «2026-12-12 15:00» не принимаются за телефон) — AI-помощник менеджера в CRM. У каждого менеджера СВОЙ ключ:
+// ai-assistant v3 (12.12.2026; v3: выбор модели OpenAI с учётом GPT-6, без голосовых/картинок; v2: даты «2026-12-12 15:00» не принимаются за телефон) — AI-помощник менеджера в CRM. У каждого менеджера СВОЙ ключ:
 //   OpenAI (тот же аккаунт, что ChatGPT; бесплатные токены — если аккаунт участвует в обмене данными), Google Gemini (есть бесплатный уровень),
 //   OpenRouter (есть бесплатные модели), Groq (бесплатный уровень), Anthropic Claude.
 // Подписку приложения ChatGPT (Free / Plus) программы подключить не могут — только ключ API из кабинета разработчика.
@@ -23,7 +23,7 @@ const EV_TYPES = ["Звонок", "Встреча", "Показ", "Задача"
 // ---------- провайдеры ----------
 type Prov = { label: string; base: string; kind: "openai" | "anthropic"; prefer: RegExp[]; keyHint: RegExp };
 const PROV: Record<string, Prov> = {
-  openai: { label: "OpenAI (ChatGPT)", base: "https://api.openai.com/v1", kind: "openai", keyHint: /^sk-/, prefer: [/^gpt-5(\.\d+)?-mini$/, /^gpt-5.*mini/, /^gpt-4\.1-mini$/, /^gpt-4o-mini$/, /^gpt-5/, /^gpt-4/] },
+  openai: { label: "OpenAI (ChatGPT)", base: "https://api.openai.com/v1", kind: "openai", keyHint: /^sk-/, prefer: [/^gpt-5(\.\d+)?-mini$/, /^gpt-5.*mini/, /^gpt-6.*luna/, /^gpt-6.*terra/, /^gpt-6.*mini/, /^gpt-4\.1-mini$/, /^gpt-4o-mini$/, /^gpt-6/, /^gpt-5/, /^gpt-4/] },
   gemini: { label: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", kind: "openai", keyHint: /^AI/, prefer: [/gemini-[\d.]+-flash$/, /gemini-.*flash(?!.*(lite|image|tts|live|audio|thinking))/, /gemini-.*flash/, /gemini/] },
   openrouter: { label: "OpenRouter", base: "https://openrouter.ai/api/v1", kind: "openai", keyHint: /^sk-or-/, prefer: [/:free$/] },
   groq: { label: "Groq", base: "https://api.groq.com/openai/v1", kind: "openai", keyHint: /^gsk_/, prefer: [/llama-3\.3-70b/, /llama.*70b/, /qwen/, /llama/] },
@@ -42,7 +42,10 @@ async function listModels(pid: string, key: string): Promise<{ ok: boolean; mode
   const ids = arr.map((m: any) => String(m.id || m.name || "").replace(/^models\//, "")).filter(Boolean);
   return { ok: true, models: ids };
 }
-function pickModel(pid: string, models: string[]) {
+// модели не для чата (голос, картинки, поиск, эмбеддинги) не выбираем
+const NOT_CHAT = /audio|realtime|tts|transcri|whisper|image|dall-e|embed|moderation|search|codex|computer|sora|vision-preview|instruct|davinci|babbage|-live/i;
+function pickModel(pid: string, models0: string[]) {
+  const models = models0.filter((m) => !NOT_CHAT.test(m));
   for (const re of PROV[pid].prefer) { const m = models.filter((x) => re.test(x)).sort().reverse()[0]; if (m) return m; }
   return models[0] || "";
 }
