@@ -1,4 +1,4 @@
-// ai-assistant v5 (14.12.2026; v5: сервис «ChatGPT через Vercel» — бесплатные $5/мес AI Gateway, без ключа (прокси /api/ai, OIDC); v4: сервис «ChatGPT через Make» — без своего ключа, по тарифу Make агентства (сценарий 9179969, модуль OpenAI «Simple text prompt»); v3: выбор модели OpenAI с учётом GPT-6, без голосовых/картинок; v2: даты «2026-12-12 15:00» не принимаются за телефон) — AI-помощник менеджера в CRM. У каждого менеджера СВОЙ ключ:
+// ai-assistant v6 (14.12.2026; v6: GitHub Models — настоящие модели OpenAI GPT бесплатно по токену GitHub; Groq — сначала gpt-oss-120b от OpenAI; v5: сервис «ChatGPT через Vercel» — бесплатные $5/мес AI Gateway, без ключа (прокси /api/ai, OIDC); v4: сервис «ChatGPT через Make» — без своего ключа, по тарифу Make агентства (сценарий 9179969, модуль OpenAI «Simple text prompt»); v3: выбор модели OpenAI с учётом GPT-6, без голосовых/картинок; v2: даты «2026-12-12 15:00» не принимаются за телефон) — AI-помощник менеджера в CRM. У каждого менеджера СВОЙ ключ:
 //   OpenAI (тот же аккаунт, что ChatGPT; бесплатные токены — если аккаунт участвует в обмене данными), Google Gemini (есть бесплатный уровень),
 //   OpenRouter (есть бесплатные модели), Groq (бесплатный уровень), Anthropic Claude.
 // Подписку приложения ChatGPT (Free / Plus) программы подключить не могут — только ключ API из кабинета разработчика.
@@ -28,7 +28,8 @@ const PROV: Record<string, Prov> = {
   openai: { label: "OpenAI (ChatGPT)", base: "https://api.openai.com/v1", kind: "openai", keyHint: /^sk-/, prefer: [/^gpt-5(\.\d+)?-mini$/, /^gpt-5.*mini/, /^gpt-6.*luna/, /^gpt-6.*terra/, /^gpt-6.*mini/, /^gpt-4\.1-mini$/, /^gpt-4o-mini$/, /^gpt-6/, /^gpt-5/, /^gpt-4/] },
   gemini: { label: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", kind: "openai", keyHint: /^AI/, prefer: [/gemini-[\d.]+-flash$/, /gemini-.*flash(?!.*(lite|image|tts|live|audio|thinking))/, /gemini-.*flash/, /gemini/] },
   openrouter: { label: "OpenRouter", base: "https://openrouter.ai/api/v1", kind: "openai", keyHint: /^sk-or-/, prefer: [/:free$/] },
-  groq: { label: "Groq", base: "https://api.groq.com/openai/v1", kind: "openai", keyHint: /^gsk_/, prefer: [/llama-3\.3-70b/, /llama.*70b/, /qwen/, /llama/] },
+  github: { label: "ChatGPT через GitHub (бесплатно)", base: "https://models.github.ai/inference", kind: "openai", keyHint: /^(github_pat_|ghp_)/, prefer: [/^openai\/gpt-4\.1-mini$/, /^openai\/gpt-5-mini$/, /^openai\/gpt-4o-mini$/, /^openai\/gpt-4\.1$/, /^openai\//] },
+  groq: { label: "Groq (GPT-OSS от OpenAI, бесплатно)", base: "https://api.groq.com/openai/v1", kind: "openai", keyHint: /^gsk_/, prefer: [/^openai\/gpt-oss-120b$/, /gpt-oss-120b/, /gpt-oss/, /llama-3\.3-70b/, /llama.*70b/, /qwen/, /llama/] },
   anthropic: { label: "Claude (Anthropic)", base: "https://api.anthropic.com/v1", kind: "anthropic", keyHint: /^sk-ant-/, prefer: [/haiku/, /sonnet/] },
 };
 const hdr = (p: Prov, key: string) => p.kind === "anthropic"
@@ -41,10 +42,10 @@ const MAKE_MODELS = ["gpt-5.4-mini", "gpt-5.4-nano", "gpt-6-luna", "gpt-6.1-terr
 async function listModels(pid: string, key: string): Promise<{ ok: boolean; models: string[]; error?: string }> {
   if (pid === "make") return { ok: true, models: MAKE_MODELS };
   if (pid === "vercel") return { ok: true, models: VERCEL_MODELS };
-  const p = PROV[pid]; const r = await fetch(`${p.base}/models`, { headers: hdr(p, key) }).catch((e) => ({ ok: false, status: 0, text: async () => String(e) } as any));
+  const p = PROV[pid]; const r = await fetch(pid === "github" ? "https://models.github.ai/catalog/models" : `${p.base}/models`, { headers: hdr(p, key) }).catch((e) => ({ ok: false, status: 0, text: async () => String(e) } as any));
   if (!r.ok) { const t = await r.text().catch(() => ""); return { ok: false, models: [], error: r.status === 401 || r.status === 403 ? "Ключ не подходит (нет доступа)" : `Ошибка ${r.status}: ${t.slice(0, 160)}` }; }
   const j = await r.json().catch(() => ({}));
-  let arr: any[] = j.data || j.models || [];
+  let arr: any[] = Array.isArray(j) ? j : (j.data || j.models || []);
   if (pid === "openrouter") arr = arr.filter((m: any) => !m.supported_parameters || m.supported_parameters.includes("tools"));
   const ids = arr.map((m: any) => String(m.id || m.name || "").replace(/^models\//, "")).filter(Boolean);
   return { ok: true, models: ids };
@@ -323,7 +324,7 @@ Deno.serve(async (req) => {
 - Валюта по умолчанию — доллары. «70 тысяч» = 70000. Этапы: ${STAGES.join(", ")}.
 - Телефоны могут быть скрыты метками вида [ТЕЛ1] — используй метку как есть, это нормально.
 - Для подбора квартир в новостройках — match_newbuilds; покажи 3–5 лучших вариантов кратко: ЖК, комнаты, м², этаж, цена, ПВ и платёж.`;
-      const hist = (Array.isArray(b.messages) ? b.messages : []).slice(-16).filter((m: any) => m && (m.role === "user" || m.role === "assistant") && m.content)
+      const hist = (Array.isArray(b.messages) ? b.messages : []).slice(row.provider === "github" ? -6 : -16).filter((m: any) => m && (m.role === "user" || m.role === "assistant") && m.content)
         .map((m: any) => ({ role: m.role, content: ctx.mask.text(String(m.content).slice(0, 4000)) }));
       if (!hist.length || hist[hist.length - 1].role !== "user") return json({ ok: false, error: "Пустое сообщение" });
       const msgs: any[] = [...hist]; let reply = "";
@@ -332,7 +333,7 @@ Deno.serve(async (req) => {
         if (!r.calls.length) { reply = r.text; break; }
         msgs.push(row.provider === "anthropic" || row.provider === "make" ? r.raw : { role: "assistant", content: r.text || null, tool_calls: r.raw.tool_calls });
         for (const call of r.calls) { const out = await runTool(call.name, call.args || {}, ctx).catch((e) => ({ error: (e as Error).message }));
-          msgs.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(out).slice(0, 12000) }); }
+          msgs.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(out).slice(0, row.provider === "github" ? 3500 : 12000) }); }
         if (i === 5) reply = r.text || "Готово — проверьте предложения ниже.";
       }
       await db.from("ai_assistant_keys").update({ last_ok_at: new Date().toISOString(), last_error: null }).eq("user_email", me);
