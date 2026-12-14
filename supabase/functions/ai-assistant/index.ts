@@ -38,14 +38,21 @@ const hdr = (p: Prov, key: string) => p.kind === "anthropic"
 
 // модели, доступные в модуле OpenAI «Simple text prompt» в Make (оплата — кредиты тарифа Make)
 const VERCEL_MODELS = ["openai/gpt-5.4-mini", "openai/gpt-5.4-nano", "openai/gpt-5-mini", "openai/gpt-4.1-mini", "openai/gpt-4o-mini", "google/gemini-2.5-flash"];
+const GITHUB_MODELS = ["openai/gpt-4.1-mini", "openai/gpt-5-mini", "openai/gpt-4o-mini", "openai/gpt-4.1", "openai/gpt-4o", "openai/gpt-4.1-nano"];
 const MAKE_MODELS = ["gpt-5.4-mini", "gpt-5.4-nano", "gpt-6-luna", "gpt-6.1-terra", "gpt-5.4", "gpt-5.6-luna", "gpt-6.1-sol"];
 async function listModels(pid: string, key: string): Promise<{ ok: boolean; models: string[]; error?: string }> {
   if (pid === "make") return { ok: true, models: MAKE_MODELS };
   if (pid === "vercel") return { ok: true, models: VERCEL_MODELS };
+  if (pid === "github") { // каталог открыт без ключа — проверяем токен коротким запросом
+    const t = await fetch("https://models.github.ai/inference/chat/completions", { method: "POST", headers: hdr(PROV.github, key), body: JSON.stringify({ model: "openai/gpt-4.1-mini", messages: [{ role: "user", content: "ok" }], max_tokens: 1 }) }).catch(() => null);
+    if (!t) return { ok: false, models: [], error: "GitHub не отвечает, попробуйте позже" };
+    if (t.status === 401 || t.status === 403) return { ok: false, models: [], error: "Токен GitHub не подходит: нужен доступ Models: Read-only" };
+    if (!t.ok && t.status !== 429) return { ok: false, models: [], error: `GitHub: ошибка ${t.status}: ${(await t.text()).slice(0, 160)}` }; }
   const p = PROV[pid]; const r = await fetch(pid === "github" ? "https://models.github.ai/catalog/models" : `${p.base}/models`, { headers: hdr(p, key) }).catch((e) => ({ ok: false, status: 0, text: async () => String(e) } as any));
   if (!r.ok) { const t = await r.text().catch(() => ""); return { ok: false, models: [], error: r.status === 401 || r.status === 403 ? "Ключ не подходит (нет доступа)" : `Ошибка ${r.status}: ${t.slice(0, 160)}` }; }
   const j = await r.json().catch(() => ({}));
   let arr: any[] = Array.isArray(j) ? j : (j.data || j.models || []);
+  if (pid === "github") { const ids = arr.map((m: any) => String(m.id || m.name || "")).filter((x) => x.startsWith("openai/")); return { ok: true, models: ids.length ? ids : GITHUB_MODELS }; }
   if (pid === "openrouter") arr = arr.filter((m: any) => !m.supported_parameters || m.supported_parameters.includes("tools"));
   const ids = arr.map((m: any) => String(m.id || m.name || "").replace(/^models\//, "")).filter(Boolean);
   return { ok: true, models: ids };
