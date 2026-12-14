@@ -115,7 +115,10 @@ export default function AssistantPage({currentProfile, lang = "ru", onOpenLead})
     const upd = (patch) => setMsgs(m => m.map((x, i) => i !== mi ? x : {...x, proposals:x.proposals.map((y, j) => j !== pi ? y : {...y, ...patch})}));
     if(!yes){ upd({state:"cancelled"}); return {ok:true}; }
     upd({state:"busy"});
-    const r = await call({action:"exec", proposal:{kind:p.kind, args:p.args}});
+    // тип действия с большой буквы, как в календаре: «звонок» → «Звонок»
+    const EV = ["Звонок","Встреча","Показ","Задача"]; const fixT = v => v ? (EV.find(x => x.toLowerCase() === String(v).toLowerCase().trim()) || v) : v;
+    const args = {...p.args, ...(p.args?.type ? {type:fixT(p.args.type)} : {}), ...(p.args?.next_type ? {next_type:fixT(p.args.next_type)} : {})};
+    const r = await call({action:"exec", proposal:{kind:p.kind, args}});
     if(!r.ok) upd({state:"new", error:r.error || "Ошибка"}); else upd({state:"done", result:r.text, lead_id:r.lead_id, error:""});
     return r;
   };
