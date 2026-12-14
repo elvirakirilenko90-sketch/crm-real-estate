@@ -1,4 +1,4 @@
-// ai-assistant v3 (12.12.2026; v3: выбор модели OpenAI с учётом GPT-6, без голосовых/картинок; v2: даты «2026-12-12 15:00» не принимаются за телефон) — AI-помощник менеджера в CRM. У каждого менеджера СВОЙ ключ:
+// ai-assistant v4 (14.12.2026; v4: сервис «ChatGPT через Make» — без своего ключа, по тарифу Make агентства (сценарий 9179969, модуль OpenAI «Simple text prompt»); v3: выбор модели OpenAI с учётом GPT-6, без голосовых/картинок; v2: даты «2026-12-12 15:00» не принимаются за телефон) — AI-помощник менеджера в CRM. У каждого менеджера СВОЙ ключ:
 //   OpenAI (тот же аккаунт, что ChatGPT; бесплатные токены — если аккаунт участвует в обмене данными), Google Gemini (есть бесплатный уровень),
 //   OpenRouter (есть бесплатные модели), Groq (бесплатный уровень), Anthropic Claude.
 // Подписку приложения ChatGPT (Free / Plus) программы подключить не могут — только ключ API из кабинета разработчика.
@@ -21,8 +21,9 @@ const STAGES = ["Новый Лид", "Первый контакт", "В рабо
 const EV_TYPES = ["Звонок", "Встреча", "Показ", "Задача"];
 
 // ---------- провайдеры ----------
-type Prov = { label: string; base: string; kind: "openai" | "anthropic"; prefer: RegExp[]; keyHint: RegExp };
+type Prov = { label: string; base: string; kind: "openai" | "anthropic" | "make"; prefer: RegExp[]; keyHint: RegExp };
 const PROV: Record<string, Prov> = {
+  make: { label: "ChatGPT через Make (без своего ключа)", base: "", kind: "make", keyHint: /./, prefer: [/^gpt-5\.4-mini$/] },
   openai: { label: "OpenAI (ChatGPT)", base: "https://api.openai.com/v1", kind: "openai", keyHint: /^sk-/, prefer: [/^gpt-5(\.\d+)?-mini$/, /^gpt-5.*mini/, /^gpt-6.*luna/, /^gpt-6.*terra/, /^gpt-6.*mini/, /^gpt-4\.1-mini$/, /^gpt-4o-mini$/, /^gpt-6/, /^gpt-5/, /^gpt-4/] },
   gemini: { label: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", kind: "openai", keyHint: /^AI/, prefer: [/gemini-[\d.]+-flash$/, /gemini-.*flash(?!.*(lite|image|tts|live|audio|thinking))/, /gemini-.*flash/, /gemini/] },
   openrouter: { label: "OpenRouter", base: "https://openrouter.ai/api/v1", kind: "openai", keyHint: /^sk-or-/, prefer: [/:free$/] },
@@ -33,7 +34,10 @@ const hdr = (p: Prov, key: string) => p.kind === "anthropic"
   ? { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" }
   : { Authorization: `Bearer ${key}`, "content-type": "application/json", "HTTP-Referer": "https://pride-agency.com.ua", "X-Title": "Pride CRM" };
 
+// модели, доступные в модуле OpenAI «Simple text prompt» в Make (оплата — кредиты тарифа Make)
+const MAKE_MODELS = ["gpt-5.4-mini", "gpt-5.4-nano", "gpt-6-luna", "gpt-6.1-terra", "gpt-5.4", "gpt-5.6-luna", "gpt-6.1-sol"];
 async function listModels(pid: string, key: string): Promise<{ ok: boolean; models: string[]; error?: string }> {
+  if (pid === "make") return { ok: true, models: MAKE_MODELS };
   const p = PROV[pid]; const r = await fetch(`${p.base}/models`, { headers: hdr(p, key) }).catch((e) => ({ ok: false, status: 0, text: async () => String(e) } as any));
   if (!r.ok) { const t = await r.text().catch(() => ""); return { ok: false, models: [], error: r.status === 401 || r.status === 403 ? "Ключ не подходит (нет доступа)" : `Ошибка ${r.status}: ${t.slice(0, 160)}` }; }
   const j = await r.json().catch(() => ({}));
@@ -155,7 +159,43 @@ async function runTool(name: string, a: any, c: Ctx) {
 }
 
 // ---------- вызов модели ----------
+// ChatGPT через Make: у модуля нет «инструментов», поэтому просим ответ строго в JSON {say, calls}
+async function callMake(model: string, system: string, msgs: any[]) {
+  const st = Object.fromEntries(((await db.from("crm_private_settings").select("key,value").in("key", ["make_ai_url", "make_ai_secret"])).data || []).map((r: any) => [r.key, r.value]));
+  if (!st.make_ai_url) throw new Error("Сценарий Make для помощника не настроен");
+  const names = new Map<string, string>();
+  const lines = msgs.map((m: any) => {
+    if (m.role === "user") return `Менеджер: ${m.content}`;
+    if (m.role === "assistant") { (m.tool_calls || []).forEach((x: any) => names.set(x.id, x.function.name));
+      return m.tool_calls?.length ? `Помощник вызвал: ${m.tool_calls.map((x: any) => `${x.function.name}(${x.function.arguments})`).join("; ")}` : `Помощник: ${m.content}`; }
+    if (m.role === "tool") return `Результат ${names.get(m.tool_call_id) || "инструмента"}: ${m.content}`;
+    return ""; }).join("\n");
+  const prompt = `${system}
+
+ИНСТРУМЕНТЫ (вызываются через поле calls):
+${TOOLS.map((t) => `- ${t.name}: ${t.description} Параметры: ${JSON.stringify(t.parameters.properties)}`).join("\n")}
+
+ФОРМАТ ОТВЕТА — строго ОДИН JSON-объект, без markdown и пояснений вокруг:
+{"say": "текст для менеджера", "calls": [{"tool": "имя_инструмента", "args": {...}}]}
+Нужны данные или действие — заполни calls (say может быть пустым). Получил результаты и всё готово — calls: [] и ответ в say.
+
+ДИАЛОГ:
+${lines}
+
+Твой JSON:`;
+  const r = await fetch(st.make_ai_url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ secret: st.make_ai_secret, model, prompt }) });
+  const t = (await r.text()).trim();
+  if (!r.ok || !t || /^accepted$/i.test(t)) throw new Error(r.status === 429 ? "Make: слишком много запросов, подождите минуту" : `Make не ответил (${r.status}): ${t.slice(0, 160)}`);
+  let j: any = null; const a = t.indexOf("{"), b = t.lastIndexOf("}");
+  if (a >= 0 && b > a) { try { j = JSON.parse(t.slice(a, b + 1)); } catch { j = null; } }
+  if (!j) return { text: t, calls: [], raw: { role: "assistant", content: t } };
+  const calls = (Array.isArray(j.calls) ? j.calls : []).filter((c: any) => c && TOOLS.some((x) => x.name === (c.tool || c.name)))
+    .map((c: any, i: number) => ({ id: `mk_${Date.now()}_${i}`, name: c.tool || c.name, args: c.args || c.arguments || {} }));
+  const text = String(j.say ?? j.reply ?? "");
+  return { text, calls, raw: { role: "assistant", content: text, tool_calls: calls.map((x: any) => ({ id: x.id, type: "function", function: { name: x.name, arguments: JSON.stringify(x.args) } })) } };
+}
 async function callModel(pid: string, key: string, model: string, system: string, msgs: any[]) {
+  if (pid === "make") return callMake(model, system, msgs);
   const p = PROV[pid];
   if (p.kind === "openai") {
     const r = await fetch(`${p.base}/chat/completions`, { method: "POST", headers: hdr(p, key), body: JSON.stringify({ model, messages: [{ role: "system", content: system }, ...msgs], tools: TOOLS.map((t) => ({ type: "function", function: t })), tool_choice: "auto" }) });
@@ -240,12 +280,12 @@ Deno.serve(async (req) => {
   try {
     if (b.action === "status") return json({ ok: true, providers, connected: !!row, provider: row?.provider || null, provider_label: row ? PROV[row.provider]?.label : null, model: row?.model || null, key_hint: row?.key_hint || null, hide_phones: row ? row.hide_phones : true, last_ok_at: row?.last_ok_at || null, last_error: row?.last_error || null });
     if (b.action === "save_key") {
-      const pid = String(b.provider || ""); const key = String(b.key || "").trim(); if (!PROV[pid]) return json({ ok: false, error: "Выберите сервис" });
-      if (key.length < 20) return json({ ok: false, error: "Ключ слишком короткий — скопируйте его целиком" });
+      const pid = String(b.provider || ""); const key = pid === "make" ? "make-agency" : String(b.key || "").trim(); if (!PROV[pid]) return json({ ok: false, error: "Выберите сервис" });
+      if (pid !== "make" && key.length < 20) return json({ ok: false, error: "Ключ слишком короткий — скопируйте его целиком" });
       const lm = await listModels(pid, key); if (!lm.ok) return json({ ok: false, error: lm.error });
       const model = b.model && lm.models.includes(b.model) ? b.model : pickModel(pid, lm.models);
       if (!model) return json({ ok: false, error: "У этого ключа нет доступных моделей" });
-      await db.from("ai_assistant_keys").upsert({ user_email: me, user_id: prof.id, agency_id: prof.agency_id, provider: pid, model, key_enc: await enc(key), key_hint: `${key.slice(0, 6)}…${key.slice(-4)}`, hide_phones: b.hide_phones !== false, updated_at: new Date().toISOString(), last_ok_at: new Date().toISOString(), last_error: null }, { onConflict: "user_email" });
+      await db.from("ai_assistant_keys").upsert({ user_email: me, user_id: prof.id, agency_id: prof.agency_id, provider: pid, model, key_enc: await enc(key), key_hint: pid === "make" ? "тариф Make агентства" : `${key.slice(0, 6)}…${key.slice(-4)}`, hide_phones: b.hide_phones !== false, updated_at: new Date().toISOString(), last_ok_at: new Date().toISOString(), last_error: null }, { onConflict: "user_email" });
       await log("action", `Подключён ${PROV[pid].label}, модель ${model}`);
       return json({ ok: true, provider: pid, model, models: lm.models.slice(0, 200) });
     }
@@ -278,7 +318,7 @@ Deno.serve(async (req) => {
       for (let i = 0; i < 6; i++) {
         const r = await callModel(row.provider, key, row.model, system, msgs);
         if (!r.calls.length) { reply = r.text; break; }
-        msgs.push(row.provider === "anthropic" ? r.raw : { role: "assistant", content: r.text || null, tool_calls: r.raw.tool_calls });
+        msgs.push(row.provider === "anthropic" || row.provider === "make" ? r.raw : { role: "assistant", content: r.text || null, tool_calls: r.raw.tool_calls });
         for (const call of r.calls) { const out = await runTool(call.name, call.args || {}, ctx).catch((e) => ({ error: (e as Error).message }));
           msgs.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(out).slice(0, 12000) }); }
         if (i === 5) reply = r.text || "Готово — проверьте предложения ниже.";
