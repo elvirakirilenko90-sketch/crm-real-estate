@@ -5,7 +5,7 @@
 // сам секрет в коде не хранится. Тело: { secret, model, messages, tools?, tool_choice? } → ответ AI Gateway как есть (формат OpenAI).
 import { createHash } from "node:crypto";
 
-const SECRET_SHA256 = "ba149be1f340b22d11332ca1f0aef02218fafeae5ee0b9a515e72a197daf8305";
+const SECRET_SHA256 = "f547d0bd5bbecdf6cccf57074adc3289fd0479ed42e71f5bce0718f932637cad";
 const GATEWAY = "https://ai-gateway.vercel.sh/v1/chat/completions";
 
 export default async function handler(req, res) {
