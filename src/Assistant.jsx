@@ -23,6 +23,8 @@ const UK = {
   "Скажите «да» или нажмите кнопку":"Скажіть «так» або натисніть кнопку", "последняя ошибка":"остання помилка", "Сохранено":"Збережено", "Проверяю ключ…":"Перевіряю ключ…",
 };
 const PROV_HELP = {
+  vercel: {free:"✅ Бесплатно, ключ не нужен: ChatGPT через Vercel (там, где работает CRM), $5 бесплатно в месяц. Один раз владелец привязывает карту в Vercel → AI Gateway (деньги не списываются).",
+    steps:["Ничего получать не нужно — просто нажмите «Подключить»"], url:"https://vercel.com"},
   make: {free:"✅ Ключ не нужен: ChatGPT работает через Make агентства (как у бота вашего знакомого). Расход — кредиты тарифа Make, отдельно платить OpenAI не нужно.",
     steps:["Ничего получать не нужно — просто нажмите «Подключить»"], url:"https://eu1.make.com"},
   openai: {free:"⚠ Подписка ChatGPT (Plus) сюда НЕ входит — у API отдельный баланс. Без пополнения от $5 OpenAI не отвечает (бесплатные токены дают не всем аккаунтам).",
@@ -233,12 +235,12 @@ function AssistantSettings({st, T, onBack, onChanged, initProv}){
         <select className="input" style={{margin:0}} value={prov} onChange={e => { setProv(e.target.value); setMsg(""); }}>{(st.providers || []).map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
       <div style={{fontSize:14, lineHeight:1.5}}><b>{T("Как получить ключ")}:</b>
         <ol style={{margin:"6px 0", paddingLeft:20}}>{h.steps.map(s => <li key={s}>{s}</li>)}</ol>
-        {prov !== "make" && <a href={h.url} target="_blank" rel="noreferrer" style={{color:GOLD, fontWeight:800}}>{h.url.replace(/^https:\/\//, "")} ↗</a>}
+        {(prov !== "make" && prov !== "vercel") && <a href={h.url} target="_blank" rel="noreferrer" style={{color:GOLD, fontWeight:800}}>{h.url.replace(/^https:\/\//, "")} ↗</a>}
         <p style={{margin:"8px 0 0", color:MUTED, fontSize:13}}>{h.free}</p></div>
-      {prov !== "make" && <label style={{display:"grid", gap:6}}><span style={{fontSize:13, color:MUTED, fontWeight:700}}>{T("Ключ API")}</span>
+      {(prov !== "make" && prov !== "vercel") && <label style={{display:"grid", gap:6}}><span style={{fontSize:13, color:MUTED, fontWeight:700}}>{T("Ключ API")}</span>
         <input className="input" style={{margin:0, fontSize:16}} type="password" autoComplete="off" value={key} onChange={e => setKey(e.target.value)} placeholder="sk-… / AIza… / gsk_…"/></label>}
       {!st.connected && <label style={{display:"flex", gap:10, alignItems:"center"}}><input type="checkbox" checked={hide} onChange={e => setHide(e.target.checked)} style={{width:22, height:22}}/><span>{T("Скрывать телефоны клиентов")}</span></label>}
-      <button style={btn(true)} disabled={busy || (prov !== "make" && key.trim().length < 20)} onClick={connect}>{busy ? "…" : prov === "make" ? "Подключить" : T("Проверить и подключить")}</button>
+      <button style={btn(true)} disabled={busy || ((prov !== "make" && prov !== "vercel") && key.trim().length < 20)} onClick={connect}>{busy ? "…" : (prov === "make" || prov === "vercel") ? "Подключить" : T("Проверить и подключить")}</button>
       {msg && <div role="status" style={{fontSize:14, color:msg.startsWith("✓") ? "#a3e635" : msg === T("Проверяю ключ…") ? MUTED : "#fca5a5"}}>{msg}</div>}
       <small style={{color:MUTED}}>{T("Ключ видите только вы: в CRM он хранится зашифрованным. Руководитель видит только журнал действий.")} {T("Помощник ничего не удаляет и ничего не меняет без вашего «Да».")}</small>
     </section>
