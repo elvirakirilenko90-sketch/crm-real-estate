@@ -168,8 +168,8 @@ export default function AssistantPage({currentProfile, lang = "ru", onOpenLead})
       {busy && <div style={{color:MUTED, fontSize:14}}>{T("Думаю…")}</div>}
       {err && <div role="alert" style={{background:"rgba(239,68,68,.12)", color:"#fca5a5", borderRadius:12, padding:"10px 12px", fontSize:14, display:"grid", gap:8}}>{err}
         {/429|исчерпан|баланс/i.test(err) && st.provider === "openai" && <>
-          <span style={{color:"#fde68a"}}>{lang === "uk" ? "OpenAI не відповідає, поки на балансі API 0 $ (підписка ChatGPT сюди не входить). Без оплати API працює ChatGPT через Make:" : "OpenAI не отвечает, пока на балансе API 0 $ (подписка ChatGPT сюда не входит). Без оплаты API работает ChatGPT через Make:"}</span>
-          <button style={{...btn(true), justifySelf:"start"}} onClick={() => { setErr(""); setInitProv("make"); setView("settings"); }}>{lang === "uk" ? "Підключити ChatGPT через Make (без ключа)" : "Подключить ChatGPT через Make (без ключа)"}</button></>}</div>}
+          <span style={{color:"#fde68a"}}>{lang === "uk" ? "OpenAI не відповідає, поки на балансі API 0 $ (підписка ChatGPT сюди не входить). Безкоштовно і без картки працює Google Gemini:" : "OpenAI не отвечает, пока на балансе API 0 $ (подписка ChatGPT сюда не входит). Бесплатно и без карты работает Google Gemini:"}</span>
+          <button style={{...btn(true), justifySelf:"start"}} onClick={() => { setErr(""); setInitProv("gemini"); setView("settings"); }}>{lang === "uk" ? "Підключити безкоштовний Gemini" : "Подключить бесплатный Gemini"}</button></>}</div>}
       <div ref={endRef}/>
     </div>
 
@@ -209,7 +209,7 @@ function Proposal({p, T, onYes, onNo, onOpen}){
 }
 
 function AssistantSettings({st, T, onBack, onChanged, initProv}){
-  const [prov, setProv] = useState(initProv || st.provider || "make"); const [key, setKey] = useState(""); const [busy, setBusy] = useState(false);
+  const [prov, setProv] = useState(initProv || (st.provider && st.provider !== "make" ? st.provider : "gemini")); const [key, setKey] = useState(""); const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(""); const [models, setModels] = useState(null); const [hide, setHide] = useState(st.hide_phones !== false);
   const h = PROV_HELP[prov] || PROV_HELP.openai;
   const connect = async () => { setBusy(true); setMsg(T("Проверяю ключ…")); const r = await call({action:"save_key", provider:prov, key, hide_phones:hide}); setBusy(false);
@@ -232,7 +232,7 @@ function AssistantSettings({st, T, onBack, onChanged, initProv}){
     <section style={{background:CARD, border:`1px solid ${LINE}`, borderRadius:16, padding:14, display:"grid", gap:12}}>
       <b>{st.connected ? "Подключить другой ключ" : "Подключить"}</b>
       <label style={{display:"grid", gap:6}}><span style={{fontSize:13, color:MUTED, fontWeight:700}}>{T("Сервис")}</span>
-        <select className="input" style={{margin:0}} value={prov} onChange={e => { setProv(e.target.value); setMsg(""); }}>{(st.providers || []).map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
+        <select className="input" style={{margin:0}} value={prov} onChange={e => { setProv(e.target.value); setMsg(""); }}>{(st.providers || []).filter(p => p.id !== "make" || st.provider === "make").map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
       <div style={{fontSize:14, lineHeight:1.5}}><b>{T("Как получить ключ")}:</b>
         <ol style={{margin:"6px 0", paddingLeft:20}}>{h.steps.map(s => <li key={s}>{s}</li>)}</ol>
         {(prov !== "make" && prov !== "vercel") && <a href={h.url} target="_blank" rel="noreferrer" style={{color:GOLD, fontWeight:800}}>{h.url.replace(/^https:\/\//, "")} ↗</a>}
