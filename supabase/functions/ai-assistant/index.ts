@@ -1,4 +1,4 @@
-// ai-assistant v4 (14.12.2026; v4: сервис «ChatGPT через Make» — без своего ключа, по тарифу Make агентства (сценарий 9179969, модуль OpenAI «Simple text prompt»); v3: выбор модели OpenAI с учётом GPT-6, без голосовых/картинок; v2: даты «2026-12-12 15:00» не принимаются за телефон) — AI-помощник менеджера в CRM. У каждого менеджера СВОЙ ключ:
+// ai-assistant v5 (14.12.2026; v5: сервис «ChatGPT через Vercel» — бесплатные $5/мес AI Gateway, без ключа (прокси /api/ai, OIDC); v4: сервис «ChatGPT через Make» — без своего ключа, по тарифу Make агентства (сценарий 9179969, модуль OpenAI «Simple text prompt»); v3: выбор модели OpenAI с учётом GPT-6, без голосовых/картинок; v2: даты «2026-12-12 15:00» не принимаются за телефон) — AI-помощник менеджера в CRM. У каждого менеджера СВОЙ ключ:
 //   OpenAI (тот же аккаунт, что ChatGPT; бесплатные токены — если аккаунт участвует в обмене данными), Google Gemini (есть бесплатный уровень),
 //   OpenRouter (есть бесплатные модели), Groq (бесплатный уровень), Anthropic Claude.
 // Подписку приложения ChatGPT (Free / Plus) программы подключить не могут — только ключ API из кабинета разработчика.
@@ -21,8 +21,9 @@ const STAGES = ["Новый Лид", "Первый контакт", "В рабо
 const EV_TYPES = ["Звонок", "Встреча", "Показ", "Задача"];
 
 // ---------- провайдеры ----------
-type Prov = { label: string; base: string; kind: "openai" | "anthropic" | "make"; prefer: RegExp[]; keyHint: RegExp };
+type Prov = { label: string; base: string; kind: "openai" | "anthropic" | "make" | "vercel"; prefer: RegExp[]; keyHint: RegExp };
 const PROV: Record<string, Prov> = {
+  vercel: { label: "ChatGPT через Vercel (бесплатно, без ключа)", base: "", kind: "vercel", keyHint: /./, prefer: [/^openai\/gpt-5\.4-mini$/] },
   make: { label: "ChatGPT через Make (без своего ключа)", base: "", kind: "make", keyHint: /./, prefer: [/^gpt-5\.4-mini$/] },
   openai: { label: "OpenAI (ChatGPT)", base: "https://api.openai.com/v1", kind: "openai", keyHint: /^sk-/, prefer: [/^gpt-5(\.\d+)?-mini$/, /^gpt-5.*mini/, /^gpt-6.*luna/, /^gpt-6.*terra/, /^gpt-6.*mini/, /^gpt-4\.1-mini$/, /^gpt-4o-mini$/, /^gpt-6/, /^gpt-5/, /^gpt-4/] },
   gemini: { label: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", kind: "openai", keyHint: /^AI/, prefer: [/gemini-[\d.]+-flash$/, /gemini-.*flash(?!.*(lite|image|tts|live|audio|thinking))/, /gemini-.*flash/, /gemini/] },
@@ -35,9 +36,11 @@ const hdr = (p: Prov, key: string) => p.kind === "anthropic"
   : { Authorization: `Bearer ${key}`, "content-type": "application/json", "HTTP-Referer": "https://pride-agency.com.ua", "X-Title": "Pride CRM" };
 
 // модели, доступные в модуле OpenAI «Simple text prompt» в Make (оплата — кредиты тарифа Make)
+const VERCEL_MODELS = ["openai/gpt-5.4-mini", "openai/gpt-5.4-nano", "openai/gpt-5-mini", "openai/gpt-4.1-mini", "openai/gpt-4o-mini", "google/gemini-2.5-flash"];
 const MAKE_MODELS = ["gpt-5.4-mini", "gpt-5.4-nano", "gpt-6-luna", "gpt-6.1-terra", "gpt-5.4", "gpt-5.6-luna", "gpt-6.1-sol"];
 async function listModels(pid: string, key: string): Promise<{ ok: boolean; models: string[]; error?: string }> {
   if (pid === "make") return { ok: true, models: MAKE_MODELS };
+  if (pid === "vercel") return { ok: true, models: VERCEL_MODELS };
   const p = PROV[pid]; const r = await fetch(`${p.base}/models`, { headers: hdr(p, key) }).catch((e) => ({ ok: false, status: 0, text: async () => String(e) } as any));
   if (!r.ok) { const t = await r.text().catch(() => ""); return { ok: false, models: [], error: r.status === 401 || r.status === 403 ? "Ключ не подходит (нет доступа)" : `Ошибка ${r.status}: ${t.slice(0, 160)}` }; }
   const j = await r.json().catch(() => ({}));
@@ -196,6 +199,15 @@ ${lines}
 }
 async function callModel(pid: string, key: string, model: string, system: string, msgs: any[]) {
   if (pid === "make") return callMake(model, system, msgs);
+  if (pid === "vercel") {
+    const st = Object.fromEntries(((await db.from("crm_private_settings").select("key,value").in("key", ["vercel_ai_url", "vercel_ai_secret"])).data || []).map((r: any) => [r.key, r.value]));
+    const r = await fetch(st.vercel_ai_url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ secret: st.vercel_ai_secret, model, messages: [{ role: "system", content: system }, ...msgs], tools: TOOLS.map((t) => ({ type: "function", function: t })) }) });
+    const t = await r.text();
+    if (!r.ok) throw new Error(/customer_verification_required/.test(t) ? "Vercel просит один раз привязать карту, чтобы включить бесплатные $5 в месяц (деньги не списываются): Vercel → AI Gateway → Add credit card"
+      : r.status === 429 ? "Бесплатный лимит Vercel на сейчас исчерпан — подождите минуту" : /free|tier|not available/i.test(t) ? `Эта модель не входит в бесплатный тариф Vercel — выберите другую в настройках помощника (${t.slice(0, 120)})` : `Vercel AI: ошибка ${r.status}: ${t.slice(0, 200)}`);
+    const m = JSON.parse(t).choices?.[0]?.message || {};
+    return { text: m.content || "", calls: (m.tool_calls || []).map((x: any, i: number) => ({ id: x.id || `call_${i}_${Date.now()}`, name: x.function?.name, args: (() => { try { return JSON.parse(x.function?.arguments || "{}"); } catch { return {}; } })() })), raw: m };
+  }
   const p = PROV[pid];
   if (p.kind === "openai") {
     const r = await fetch(`${p.base}/chat/completions`, { method: "POST", headers: hdr(p, key), body: JSON.stringify({ model, messages: [{ role: "system", content: system }, ...msgs], tools: TOOLS.map((t) => ({ type: "function", function: t })), tool_choice: "auto" }) });
@@ -280,12 +292,12 @@ Deno.serve(async (req) => {
   try {
     if (b.action === "status") return json({ ok: true, providers, connected: !!row, provider: row?.provider || null, provider_label: row ? PROV[row.provider]?.label : null, model: row?.model || null, key_hint: row?.key_hint || null, hide_phones: row ? row.hide_phones : true, last_ok_at: row?.last_ok_at || null, last_error: row?.last_error || null });
     if (b.action === "save_key") {
-      const pid = String(b.provider || ""); const key = pid === "make" ? "make-agency" : String(b.key || "").trim(); if (!PROV[pid]) return json({ ok: false, error: "Выберите сервис" });
-      if (pid !== "make" && key.length < 20) return json({ ok: false, error: "Ключ слишком короткий — скопируйте его целиком" });
+      const pid = String(b.provider || ""); const key = pid === "make" || pid === "vercel" ? `${pid}-agency` : String(b.key || "").trim(); if (!PROV[pid]) return json({ ok: false, error: "Выберите сервис" });
+      if (pid !== "make" && pid !== "vercel" && key.length < 20) return json({ ok: false, error: "Ключ слишком короткий — скопируйте его целиком" });
       const lm = await listModels(pid, key); if (!lm.ok) return json({ ok: false, error: lm.error });
       const model = b.model && lm.models.includes(b.model) ? b.model : pickModel(pid, lm.models);
       if (!model) return json({ ok: false, error: "У этого ключа нет доступных моделей" });
-      await db.from("ai_assistant_keys").upsert({ user_email: me, user_id: prof.id, agency_id: prof.agency_id, provider: pid, model, key_enc: await enc(key), key_hint: pid === "make" ? "тариф Make агентства" : `${key.slice(0, 6)}…${key.slice(-4)}`, hide_phones: b.hide_phones !== false, updated_at: new Date().toISOString(), last_ok_at: new Date().toISOString(), last_error: null }, { onConflict: "user_email" });
+      await db.from("ai_assistant_keys").upsert({ user_email: me, user_id: prof.id, agency_id: prof.agency_id, provider: pid, model, key_enc: await enc(key), key_hint: pid === "make" ? "тариф Make агентства" : pid === "vercel" ? "бесплатные $5/мес Vercel" : `${key.slice(0, 6)}…${key.slice(-4)}`, hide_phones: b.hide_phones !== false, updated_at: new Date().toISOString(), last_ok_at: new Date().toISOString(), last_error: null }, { onConflict: "user_email" });
       await log("action", `Подключён ${PROV[pid].label}, модель ${model}`);
       return json({ ok: true, provider: pid, model, models: lm.models.slice(0, 200) });
     }
