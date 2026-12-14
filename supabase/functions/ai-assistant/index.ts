@@ -1,4 +1,4 @@
-// ai-assistant v6 (14.12.2026; v6: GitHub Models — настоящие модели OpenAI GPT бесплатно по токену GitHub; Groq — сначала gpt-oss-120b от OpenAI; v5: сервис «ChatGPT через Vercel» — бесплатные $5/мес AI Gateway, без ключа (прокси /api/ai, OIDC); v4: сервис «ChatGPT через Make» — без своего ключа, по тарифу Make агентства (сценарий 9179969, модуль OpenAI «Simple text prompt»); v3: выбор модели OpenAI с учётом GPT-6, без голосовых/картинок; v2: даты «2026-12-12 15:00» не принимаются за телефон) — AI-помощник менеджера в CRM. У каждого менеджера СВОЙ ключ:
+// ai-assistant v7 (14.12.2026; v7: дневные лимиты на менеджера — вопросов/запросов в день, вопросов в минуту, шагов на вопрос (crm_private_settings.ai_limits), счётчик ai_assistant_usage, сводка для директора; v6: GitHub Models — настоящие модели OpenAI GPT бесплатно по токену GitHub; Groq — сначала gpt-oss-120b от OpenAI; v5: сервис «ChatGPT через Vercel» — бесплатные $5/мес AI Gateway, без ключа (прокси /api/ai, OIDC); v4: сервис «ChatGPT через Make» — без своего ключа, по тарифу Make агентства (сценарий 9179969, модуль OpenAI «Simple text prompt»); v3: выбор модели OpenAI с учётом GPT-6, без голосовых/картинок; v2: даты «2026-12-12 15:00» не принимаются за телефон) — AI-помощник менеджера в CRM. У каждого менеджера СВОЙ ключ:
 //   OpenAI (тот же аккаунт, что ChatGPT; бесплатные токены — если аккаунт участвует в обмене данными), Google Gemini (есть бесплатный уровень),
 //   OpenRouter (есть бесплатные модели), Groq (бесплатный уровень), Anthropic Claude.
 // Подписку приложения ChatGPT (Free / Plus) программы подключить не могут — только ключ API из кабинета разработчика.
@@ -89,6 +89,16 @@ function kyivToIso(local?: string | null) {
   return new Date(base.getTime() - kyivOffsetMin(base) * 60000).toISOString();
 }
 const fmtKyiv = (iso?: string | null) => { if (!iso) return null; const p = kyivParts(new Date(iso)); return `${p.year}-${p.month}-${p.day} ${p.hour === "24" ? "00" : p.hour}:${p.minute}`; };
+
+// ---------- лимиты ----------
+const isAdminRole = (r: unknown) => /администратор|director|tech|admin/i.test(String(r || ""));
+const LIM_DEF: any = { github: { q_day: 40, r_day: 130, q_min: 4, steps: 4 }, groq: { q_day: 150, r_day: 800, q_min: 6, steps: 5 }, default: { q_day: 150, r_day: 600, q_min: 6, steps: 6 } };
+async function limitsFor(pid: string) {
+  let all: any = LIM_DEF; try { const v = (await db.from("crm_private_settings").select("value").eq("key", "ai_limits").maybeSingle()).data?.value; if (v) all = JSON.parse(v); } catch { /* по умолчанию */ }
+  return { ...LIM_DEF.default, ...(all.default || {}), ...(all[pid] || LIM_DEF[pid] || {}) };
+}
+const kyivDay = () => { const p = kyivParts(); return `${p.year}-${p.month}-${p.day}`; };
+async function usageToday(me: string) { const { data } = await db.from("ai_assistant_usage").select("questions,requests,blocked").eq("user_email", me).eq("day", kyivDay()).maybeSingle(); return data || { questions: 0, requests: 0, blocked: 0 }; }
 
 // ---------- телефоны ----------
 function normPhone(raw?: string | null) {
@@ -298,7 +308,22 @@ Deno.serve(async (req) => {
   const providers = Object.entries(PROV).map(([id, p]) => ({ id, label: p.label }));
 
   try {
-    if (b.action === "status") return json({ ok: true, providers, connected: !!row, provider: row?.provider || null, provider_label: row ? PROV[row.provider]?.label : null, model: row?.model || null, key_hint: row?.key_hint || null, hide_phones: row ? row.hide_phones : true, last_ok_at: row?.last_ok_at || null, last_error: row?.last_error || null });
+    if (b.action === "status") { const lim = row ? await limitsFor(row.provider) : null; const u = row ? await usageToday(me) : null;
+      return json({ ok: true, usage: lim ? { questions: u!.questions, requests: u!.requests, q_day: lim.q_day, r_day: lim.r_day } : null, is_admin: isAdminRole(prof.role), providers, connected: !!row, provider: row?.provider || null, provider_label: row ? PROV[row.provider]?.label : null, model: row?.model || null, key_hint: row?.key_hint || null, hide_phones: row ? row.hide_phones : true, last_ok_at: row?.last_ok_at || null, last_error: row?.last_error || null }); }
+    if (b.action === "team_usage") { // сводка по команде — только директор / тех
+      if (!isAdminRole(prof.role)) return json({ ok: false, error: "Только для директора" }, 403);
+      const day = kyivDay(); const since = new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10);
+      const [{ data: us }, { data: ks }, { data: ppl }] = await Promise.all([
+        db.from("ai_assistant_usage").select("user_email,day,questions,requests,blocked,provider").eq("agency_id", prof.agency_id).gte("day", since),
+        db.from("ai_assistant_keys").select("user_email,provider,model").eq("agency_id", prof.agency_id),
+        db.from("users").select("email,full_name").eq("agency_id", prof.agency_id)]);
+      const name = new Map((ppl || []).map((x: any) => [String(x.email || "").toLowerCase(), x.full_name]));
+      const emails = new Set([...(ks || []).map((k: any) => k.user_email), ...(us || []).map((x: any) => x.user_email)]);
+      const rows = [...emails].map((e) => { const mine = (us || []).filter((x: any) => x.user_email === e); const t = mine.find((x: any) => x.day === day); const k = (ks || []).find((x: any) => x.user_email === e);
+        return { email: e, name: name.get(e) || e, provider: k ? PROV[k.provider]?.label || k.provider : "не подключён", today_q: t?.questions || 0, today_r: t?.requests || 0, blocked: t?.blocked || 0, week_q: mine.reduce((a: number, x: any) => a + x.questions, 0) }; })
+        .sort((a, b) => b.today_q - a.today_q || b.week_q - a.week_q);
+      return json({ ok: true, day, rows });
+    }
     if (b.action === "save_key") {
       const pid = String(b.provider || ""); const key = pid === "make" || pid === "vercel" ? `${pid}-agency` : String(b.key || "").trim(); if (!PROV[pid]) return json({ ok: false, error: "Выберите сервис" });
       if (pid !== "make" && pid !== "vercel" && key.length < 20) return json({ ok: false, error: "Ключ слишком короткий — скопируйте его целиком" });
@@ -320,6 +345,11 @@ Deno.serve(async (req) => {
 
     if (b.action === "chat") {
       if (!row) return json({ ok: false, error: "Подключите свой ChatGPT (или другой сервис) в настройках помощника" });
+      const lim = await limitsFor(row.provider); const u0 = await usageToday(me);
+      if (u0.questions >= lim.q_day || u0.requests >= lim.r_day) { await db.rpc("ai_usage_bump", { p_email: me, p_day: kyivDay(), p_agency: prof.agency_id, p_provider: row.provider, p_q: 0, p_r: 0, p_b: 1 });
+        return json({ ok: false, limit: true, error: `Дневной лимит помощника исчерпан (${u0.questions} из ${lim.q_day} вопросов). Завтра снова заработает; срочное — сделайте вручную в карточке клиента.` }); }
+      const { count: lastMin } = await db.from("ai_assistant_log").select("id", { count: "exact", head: true }).eq("user_email", me).eq("kind", "chat").gte("created_at", new Date(Date.now() - 60000).toISOString());
+      if ((lastMin || 0) >= lim.q_min) return json({ ok: false, limit: true, error: "Слишком часто — подождите минуту и спросите снова" });
       const key = await dec(row.key_enc); const p = kyivParts();
       const uk = b.lang === "uk";
       const system = `Ты — AI-помощник менеджера по недвижимости в CRM агентства Pride (Одесса). Менеджер: ${prof.full_name || me}.
@@ -334,18 +364,20 @@ Deno.serve(async (req) => {
       const hist = (Array.isArray(b.messages) ? b.messages : []).slice(row.provider === "github" ? -6 : -16).filter((m: any) => m && (m.role === "user" || m.role === "assistant") && m.content)
         .map((m: any) => ({ role: m.role, content: ctx.mask.text(String(m.content).slice(0, 4000)) }));
       if (!hist.length || hist[hist.length - 1].role !== "user") return json({ ok: false, error: "Пустое сообщение" });
-      const msgs: any[] = [...hist]; let reply = "";
-      for (let i = 0; i < 6; i++) {
-        const r = await callModel(row.provider, key, row.model, system, msgs);
+      const msgs: any[] = [...hist]; let reply = ""; let reqs = 0; const steps = Math.max(2, Math.min(Number(lim.steps) || 6, 6));
+      try {
+      for (let i = 0; i < steps; i++) {
+        reqs++; const r = await callModel(row.provider, key, row.model, system, msgs);
         if (!r.calls.length) { reply = r.text; break; }
         msgs.push(row.provider === "anthropic" || row.provider === "make" ? r.raw : { role: "assistant", content: r.text || null, tool_calls: r.raw.tool_calls });
         for (const call of r.calls) { const out = await runTool(call.name, call.args || {}, ctx).catch((e) => ({ error: (e as Error).message }));
           msgs.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(out).slice(0, row.provider === "github" ? 3500 : 12000) }); }
-        if (i === 5) reply = r.text || "Готово — проверьте предложения ниже.";
+        if (i === steps - 1) reply = r.text || (ctx.proposals.length ? "Готово — проверьте предложения ниже." : "Запрос получился слишком длинным — уточните, пожалуйста, одним коротким вопросом.");
       }
+      } finally { await db.rpc("ai_usage_bump", { p_email: me, p_day: kyivDay(), p_agency: prof.agency_id, p_provider: row.provider, p_q: 1, p_r: reqs, p_b: 0 }); }
       await db.from("ai_assistant_keys").update({ last_ok_at: new Date().toISOString(), last_error: null }).eq("user_email", me);
       await log("chat", `${hist[hist.length - 1].content.slice(0, 300)} → ${reply.slice(0, 300)}`);
-      return json({ ok: true, reply: ctx.mask.unmask(reply), proposals: ctx.proposals });
+      return json({ ok: true, reply: ctx.mask.unmask(reply), proposals: ctx.proposals, usage: { questions: u0.questions + 1, requests: u0.requests + reqs, q_day: lim.q_day, r_day: lim.r_day } });
     }
     return json({ ok: false, error: "неизвестное действие" }, 400);
   } catch (e) {

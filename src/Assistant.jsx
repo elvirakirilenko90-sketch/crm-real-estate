@@ -20,6 +20,8 @@ const UK = {
   "Подключите свой ChatGPT или другой сервис, чтобы помощник заработал":"Підключіть свій ChatGPT або інший сервіс, щоб помічник запрацював",
   "Голосовой ввод в этом браузере не поддерживается — используйте микрофон на клавиатуре телефона":"Голосове введення в цьому браузері не підтримується — скористайтеся мікрофоном на клавіатурі телефону",
   "Подключено":"Підключено", "Озвучивать ответы":"Озвучувати відповіді", "Разговор":"Розмова", "Разговор голосом: после ответа микрофон включится сам":"Розмова голосом: після відповіді мікрофон увімкнеться сам",
+  "Сегодня":"Сьогодні", "вопросов":"питань", "Сегодня использовано":"Сьогодні використано", "Лимит обнуляется в полночь. Так бесплатный тариф не заканчивается раньше времени.":"Ліміт обнуляється опівночі. Так безкоштовний тариф не закінчується раніше часу.",
+  "Команда: использование помощника":"Команда: використання помічника", "Пока никто не подключил помощника":"Поки ніхто не підключив помічника", "упёрся в лимит":"досяг ліміту", "за 7 дней":"за 7 днів",
   "Скажите «да» или нажмите кнопку":"Скажіть «так» або натисніть кнопку", "последняя ошибка":"остання помилка", "Сохранено":"Збережено", "Проверяю ключ…":"Перевіряю ключ…",
 };
 const PROV_HELP = {
@@ -88,7 +90,7 @@ export default function AssistantPage({currentProfile, lang = "ru", onOpenLead})
     const next = [...msgs, {role:"user", content:t, at:Date.now()}]; setMsgs(next); setBusy(true);
     const history = next.filter(m => (m.role === "user" || m.role === "assistant") && !m.local).slice(-14).map(m => ({role:m.role, content:m.content}));
     const r = await call({action:"chat", messages:history, lang});
-    setBusy(false);
+    setBusy(false); if(r.usage) setSt(x => ({...x, usage:r.usage}));
     if(!r.ok){ setErr(r.error || "Ошибка"); if(viaVoice) say(r.error || "Ошибка"); return; }
     const props = (r.proposals || []).map(p => ({...p, state:"new"}));
     setMsgs(m => [...m, {role:"assistant", content:r.reply || "", proposals:props, at:Date.now()}]);
@@ -149,7 +151,8 @@ export default function AssistantPage({currentProfile, lang = "ru", onOpenLead})
     <div style={{display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", padding:"6px 2px 12px", borderBottom:`1px solid ${LINE}`}}>
       <div aria-hidden="true" style={{width:42, height:42, borderRadius:12, background:GOLD, color:INK, display:"grid", placeItems:"center", fontSize:22}}>✨</div>
       <div style={{flex:1, minWidth:0}}><b style={{fontSize:18}}>{T("Помощник")}</b>
-        <div style={{fontSize:12, fontWeight:700, color:st.last_error ? "#f87171" : "#a3e635"}}>● {st.provider_label} · {st.model}{st.last_error ? ` · ${T("последняя ошибка")}: ${st.last_error}` : ""}</div></div>
+        <div style={{fontSize:12, fontWeight:700, color:st.last_error ? "#f87171" : "#a3e635"}}>● {st.provider_label} · {st.model}{st.last_error ? ` · ${T("последняя ошибка")}: ${st.last_error}` : ""}</div>
+        {st.usage && <div style={{fontSize:12, color:st.usage.questions >= st.usage.q_day ? "#f87171" : MUTED, fontWeight:700}}>{T("Сегодня")}: {st.usage.questions} / {st.usage.q_day} {T("вопросов")}</div>}</div>
       <button aria-pressed={speak} title={T("Озвучивать ответы")} aria-label={T("Озвучивать ответы")} style={{...chip, minHeight:40, ...(speak ? {borderColor:GOLD, color:GOLD} : {})}} onClick={() => setSpeak(!speak)}>{speak ? "🔊" : "🔇"}</button>
       <button aria-pressed={convo} title={T("Разговор голосом: после ответа микрофон включится сам")} style={{...chip, minHeight:40, ...(convo ? {borderColor:GOLD, background:GOLD, color:INK} : {})}} onClick={() => { const v = !convo; setConvo(v); if(v){ setSpeak(true); if(!listening) mic(); } }}>🎧 {T("Разговор")}</button>
       {msgs.length > 0 && <button style={{...chip, minHeight:40}} onClick={() => { if(window.confirm(T("Очистить чат") + "?")) setMsgs([]); }}>{T("Очистить чат")}</button>}
@@ -210,6 +213,27 @@ function Proposal({p, T, onYes, onNo, onOpen}){
   </section>;
 }
 
+// счётчик за сегодня: вопросы из дневного лимита (лимиты задаются в настройках сервера ai_limits)
+function UsageBar({u, T}){
+  const pct = Math.min(100, Math.round(u.questions / Math.max(1, u.q_day) * 100));
+  return <div style={{display:"grid", gap:6}}>
+    <div style={{display:"flex", justifyContent:"space-between", fontSize:13, fontWeight:700}}><span>{T("Сегодня использовано")}</span><span>{u.questions} / {u.q_day} {T("вопросов")}</span></div>
+    <div style={{height:8, borderRadius:99, background:"#27272a", overflow:"hidden"}}><div style={{width:`${pct}%`, height:"100%", background:pct >= 100 ? "#f87171" : pct >= 80 ? "#f59e0b" : GOLD}}/></div>
+    <small style={{color:MUTED}}>{T("Лимит обнуляется в полночь. Так бесплатный тариф не заканчивается раньше времени.")}</small></div>;
+}
+// сводка для директора: кто сколько спрашивал сегодня и за 7 дней
+function TeamUsage({T}){
+  const [d, setD] = useState(null);
+  useEffect(() => { call({action:"team_usage"}).then(setD); }, []);
+  if(!d) return null; if(!d.ok) return null;
+  return <section style={{background:CARD, border:`1px solid ${LINE}`, borderRadius:16, padding:14, display:"grid", gap:8}}>
+    <b>{T("Команда: использование помощника")}</b>
+    {!d.rows.length && <span style={{color:MUTED}}>{T("Пока никто не подключил помощника")}</span>}
+    {d.rows.map(r => <div key={r.email} style={{display:"grid", gridTemplateColumns:"1fr auto", gap:2, padding:"8px 0", borderTop:`1px solid ${LINE}`}}>
+      <b style={{fontSize:14}}>{r.name}</b><b style={{fontSize:14}}>{r.today_q}</b>
+      <small style={{color:MUTED}}>{r.provider}{r.blocked ? ` · ${T("упёрся в лимит")}: ${r.blocked}` : ""}</small><small style={{color:MUTED}}>{T("за 7 дней")}: {r.week_q}</small></div>)}
+  </section>;
+}
 function AssistantSettings({st, T, onBack, onChanged, initProv}){
   const [prov, setProv] = useState(initProv || (st.provider && st.provider !== "make" && st.provider !== "vercel" ? st.provider : "github")); const [key, setKey] = useState(""); const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(""); const [models, setModels] = useState(null); const [hide, setHide] = useState(st.hide_phones !== false);
@@ -230,7 +254,9 @@ function AssistantSettings({st, T, onBack, onChanged, initProv}){
           : <button style={{...btn(false), justifySelf:"start"}} onClick={loadModels}>{st.model} ▾</button>}</label>
       <label style={{display:"flex", gap:10, alignItems:"center", cursor:"pointer"}}><input type="checkbox" checked={hide} onChange={e => { setHide(e.target.checked); setting({hide_phones:e.target.checked}); }} style={{width:22, height:22}}/>
         <span><b>{T("Скрывать телефоны клиентов")}</b><br/><small style={{color:MUTED}}>{T("Номера не отправляются в ChatGPT — помощник видит метки [ТЕЛ1]")}</small></span></label>
+      {st.usage && <UsageBar u={st.usage} T={T}/>}
     </section>}
+    {st.is_admin && <TeamUsage T={T}/>}
     <section style={{background:CARD, border:`1px solid ${LINE}`, borderRadius:16, padding:14, display:"grid", gap:12}}>
       <b>{st.connected ? "Подключить другой ключ" : "Подключить"}</b>
       <label style={{display:"grid", gap:6}}><span style={{fontSize:13, color:MUTED, fontWeight:700}}>{T("Сервис")}</span>
