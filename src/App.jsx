@@ -421,6 +421,10 @@ Object.assign(uiCalendar.uk, {"мес":"міс", "ПВ":"ПВ", "ПВ мин.":"
   "также перейдут его объекты, запланированные события и сделки":"також перейдуть його об'єкти, заплановані події та угоди",
   "Все квартиры":"Усі квартири", "Все условия":"Усі умови", "Имя, телефон, сумма, ЖК…":"Ім'я, телефон, сума, ЖК…", "Все ЖК":"Усі ЖК", "Помощник":"Помічник", "AI-помощник":"AI-помічник", "Что запланировать":"Що запланувати", "Запланировать действие":"Запланувати дію", "перенесено":"перенесено", "выполнено":"виконано", "Этаж от":"Поверх від", "Этаж до":"Поверх до", "любой":"будь-який", "этаж":"поверх", "Исправить имя и телефон":"Виправити ім'я та телефон", "Исправлено":"Виправлено", "Без изменений":"Без змін", "Сверьте номер со скриншотом. Исправление запишется в текст обращения, CRM заново проверит, есть ли такой клиент.":"Звірте номер зі скриншотом. Виправлення запишеться в текст звернення, CRM знову перевірить, чи є такий клієнт.", "Дата добавления":"Дата додавання", "Последнее касание":"Останній дотик", "Любая дата":"Будь-яка дата", "Вчера":"Вчора", "Завтра":"Завтра", "Эта неделя":"Цей тиждень", "Последние 7 дней":"Останні 7 днів", "Последние 30 дней":"Останні 30 днів", "Этот месяц":"Цей місяць", "Прошлый месяц":"Минулий місяць", "Не указана":"Не вказана", "Свой период…":"Свій період…", "Сбросить дату":"Скинути дату", "По какой дате":"За якою датою", "Период":"Період", "С":"З", "По":"По", "Через 2 дня":"Через 2 дні", "Через 3 дня":"Через 3 дні", "Через неделю":"Через тиждень", "День":"День", "Убрать":"Прибрати", "Назначить дату и время":"Призначити дату й час", "Перенести":"Перенести", "Назначить":"Призначити", "Следующее действие для выбранных":"Наступна дія для вибраних", "Все найденные":"Усі знайдені", "из описания":"з опису", "Бюджет около":"Бюджет близько", "в заметке, запросе или уже отправляли квартиры":"у нотатці, запиті або вже надсилали квартири", "найдено":"знайдено", "Введите сумму":"Введіть суму", "Сумма":"Сума", "Скачать":"Завантажити", "Открыть файл":"Відкрити файл", "Открываем файл…":"Відкриваємо файл…", "Этот тип файла нельзя посмотреть в CRM — скачайте его.":"Цей тип файлу не можна переглянути в CRM — завантажте його.", "Не удалось открыть файл в CRM — скачайте его.":"Не вдалося відкрити файл у CRM — завантажте його.", "макс. срок":"макс. строк", "кв.":"кв.", "Только 100% оплата":"Лише 100% оплата", "Рассрочка до":"Розстрочка до",
   "Срок":"Строк", "есть только в секциях":"є лише в секціях",
+  "Показывать в автоподборе":"Показувати в автопідборі", "Новостройки":"Новобудови", "авто":"авто",
+  "Клиент хочет рассрочку с первым взносом — вторичка выключена автоматически. Поставьте галочку, если всё же нужно показать.":"Клієнт хоче розстрочку з першим внеском — вторинку вимкнено автоматично. Поставте галочку, якщо все ж треба показати.",
+  "Вторичка выключена — варианты из базы CRM, площадок и уведомления о новых объектах не показываются.":"Вторинку вимкнено — варіанти з бази CRM, майданчиків і сповіщення про нові об'єкти не показуються.",
+  "Новостройки выключены для этого клиента.":"Новобудови вимкнено для цього клієнта.",
   "Новостройки под клиента":"Новобудови під клієнта", "вариантов в":"варіантів у", "нет вариантов":"немає варіантів", "Условия клиента":"Умови клієнта",
   "В карточке нет условий оплаты — укажите первый взнос, платёж в месяц или бюджет":"У картці немає умов оплати — вкажіть перший внесок, платіж на місяць або бюджет",
   "Первый взнос, $":"Перший внесок, $", "Платёж в месяц до, $":"Платіж на місяць до, $", "Подобрать по этим условиям":"Підібрати за цими умовами",
@@ -3574,6 +3578,7 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
   const [amComposer,setAmComposer] = useState(null); // окно «Отправить подборку» для выбранных вариантов
   const [an,setAn] = useState(null); // поиск в «Аналитике»: {loading, items, picked}
   const [anaOpen,setAnaOpen] = useState(false); // раздел «Аналитика» с параметрами подбора клиента
+  const [mk,setMk] = useState(null); // галочки «Новобудови» / «Вторинка» (lead_market_prefs; вторинка по умолчанию выкл., если рассрочка + первый взнос)
   const [selForm,setSelForm] = useState({title:`Подборка для ${lead.name||"клиента"}`, comment:"", showName:false, hideAddress:false, days:"30"});
   const idemRef = useRef(null); const remindedRef = useRef(false);
   const load = useCallback(async () => {
@@ -3589,6 +3594,7 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
     if(ids.length){ const [{data:ev},{data:si}] = await Promise.all([supabase.from("client_selection_events").select("selection_id,item_id,kind,comment,created_at").in("selection_id", ids).order("created_at",{ascending:false}).limit(500),
       supabase.from("client_selection_items").select("id,selection_id,position,dedupe_key,property_id,source_url,public_data,internal_contact").in("selection_id", ids).order("position")]); setEvents(ev || []); setSelItems(si || []); }
     const {data:mc} = await supabase.rpc("crm_lead_manager_contacts",{p_lead:leadId}); setCurMgr(mc || null);
+    const {data:mp} = await supabase.rpc("lead_market_prefs_get",{p_lead:leadId}); setMk(mp || null);
     setLoaded(true);
   }, [leadId]);
   useEffect(() => { load(); }, [load]);
@@ -3693,6 +3699,12 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
     if(via === "copy"){ try{ await navigator.clipboard.writeText(link); }catch{} } else window.open(urls[via], "_blank");
     await supabase.rpc("client_selection_mark_sent",{p_selection:s.id, p_via:via}); await load();
   };
+  const setMarket = async (key, val) => {
+    const nb = key === "nb" ? val : mk?.show_newbuild !== false, sec = key === "sec" ? val : mk?.show_secondary !== false;
+    setMk(x => ({...(x || {}), show_newbuild:nb, show_secondary:sec})); setBusy("market");
+    const {data, error} = await supabase.rpc("lead_market_prefs_set",{p_lead:leadId, p_newbuild:nb ? null : false, p_secondary:sec === !mk?.auto_block ? null : sec});
+    if(error) alert(error.message); else setMk(data); await load(); setBusy("");
+  };
   const toggleSel = async (s) => { await supabase.from("client_selections").update({status:s.status==="disabled"?"published":"disabled", updated_at:new Date().toISOString()}).eq("id", s.id); await load(); };
 
   const pr = prof || {}; const D = editProf ? draft : pr;
@@ -3738,6 +3750,13 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
   return <div id={`am-block-${leadId}`} className="card" style={{display:"grid", gap:10, minWidth:0, overflowWrap:"anywhere"}}>
     <div className="row"><h3 style={{margin:0}}>🤖 {tr(lang,"Автоподбор")}</h3>
       <span className="chip active">{m ? tr(lang, AM_STATUS[busy==="run"?"running":m.status] || m.status) : tr(lang,"Не запускался")}</span></div>
+    {mk && <div style={{display:"grid", gap:4}}>
+      <div className="chips" style={{flexWrap:"wrap", alignItems:"center"}}><small className="muted">{tr(lang,"Показывать в автоподборе")}:</small>
+        <label className={cn("chip", mk.show_newbuild !== false && "active")} style={{fontWeight:800}}><input type="checkbox" style={{width:18,height:18}} disabled={busy==="market"} checked={mk.show_newbuild !== false} onChange={e=>setMarket("nb", e.target.checked)}/> 🏗 {tr(lang,"Новостройки")}</label>
+        <label className={cn("chip", mk.show_secondary !== false && "active")} style={{fontWeight:800}}><input type="checkbox" style={{width:18,height:18}} disabled={busy==="market"} checked={mk.show_secondary !== false} onChange={e=>setMarket("sec", e.target.checked)}/> 🔑 {lang==="uk" ? "Вторинка" : lang==="en" ? "Resale" : "Вторичка"}{!mk.manual_secondary && <small className="muted" style={{marginLeft:4}}>({tr(lang,"авто")})</small>}</label></div>
+      {mk.show_secondary === false && <small style={{color:"#B45309"}}>{mk.auto_block && !mk.manual_secondary ? tr(lang,"Клиент хочет рассрочку с первым взносом — вторичка выключена автоматически. Поставьте галочку, если всё же нужно показать.") : tr(lang,"Вторичка выключена — варианты из базы CRM, площадок и уведомления о новых объектах не показываются.")}</small>}
+      {mk.show_newbuild === false && <small className="muted">{tr(lang,"Новостройки выключены для этого клиента.")}</small>}
+    </div>}
     {!m && <p className="muted">{tr(lang,"Автоподбор запускается при первом назначении клиента менеджеру. Для клиентов, распределённых раньше, его может запустить администратор.")}</p>}
     {m && <small className="muted">{tr(lang,"Назначен")}: {m.assigned_manager_name || m.assigned_manager_email || "—"} · {m.first_assignment_at?new Date(m.first_assignment_at).toLocaleString("uk-UA"):"—"} · {tr(lang,"запуск")}: {m.initial_matching_started_at?new Date(m.initial_matching_started_at).toLocaleString("uk-UA"):"—"} · {tr(lang,"обновлено")}: {m.updated_at?new Date(m.updated_at).toLocaleString("uk-UA"):"—"}</small>}
 
@@ -3781,10 +3800,10 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
     <div className="chips" style={{flexWrap:"wrap"}}>
       {m && <button className="chip" disabled={!!busy} onClick={()=>run(false)}>↻ {tr(lang,"Обновить подбор")}</button>}
       {isAdmin && <button className="chip" disabled={!!busy} onClick={()=>{ if(window.confirm(tr(lang,"Запустить автоподбор повторно?"))) run(true); }}>⚙ {tr(lang,m?"Повторно запустить (админ)":"Запустить автоподбор (админ)")}</button>}
-      {m && <button className="chip" disabled={!!busy || an?.loading} onClick={searchAnalytics}>⚡ {tr(lang,"Быстрый поиск на площадках")}</button>}
+      {m && mk?.show_secondary !== false && <button className="chip" disabled={!!busy || an?.loading} onClick={searchAnalytics}>⚡ {tr(lang,"Быстрый поиск на площадках")}</button>}
     </div>
-    <McBtn tone="dark" style={{width:"100%", minHeight:52, fontSize:15, background:"#4338CA", borderColor:"#4338CA", color:"#fff"}} onClick={()=>setAnaOpen(true)}>📊 {tr(lang,"Открыть «Аналитику» с фильтрами клиента")}</McBtn>
-    <NbLeadMatch lead={lead} leadId={leadId} lang={lang} onSend={items => setAmComposer(items)}/>
+    {mk?.show_secondary !== false && <McBtn tone="dark" style={{width:"100%", minHeight:52, fontSize:15, background:"#4338CA", borderColor:"#4338CA", color:"#fff"}} onClick={()=>setAnaOpen(true)}>📊 {tr(lang,"Открыть «Аналитику» с фильтрами клиента")}</McBtn>}
+    {mk?.show_newbuild !== false && <NbLeadMatch lead={lead} leadId={leadId} lang={lang} onSend={items => setAmComposer(items)}/>}
     {anaOpen && <AnalyticsForClient lead={lead} lang={lang} properties={properties} currentProfile={currentProfile} agencyName={agencyName}
       preset={amAnalyticsPreset({lead, prof, deal:prof?.deal_type, budget:m?.matching_parameters?.budget_usd || prof?.budget || undefined})} onClose={()=>setAnaOpen(false)}
       onSend={items=>{ setAnaOpen(false); setAmComposer(items); }}/>}
@@ -3802,7 +3821,7 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
       </>}
     </div>}
 
-    {m && results.length>0 && <div>
+    {m && mk?.show_secondary !== false && results.length>0 && <div>
       <div className="row"><b>{tr(lang,"Найденные варианты")}: {results.filter(r=>r.state!=="rejected").length}</b><label className="chip"><input type="checkbox" checked={showRejected} onChange={e=>setShowRejected(e.target.checked)}/> {tr(lang,"показать исключённые")}</label></div>
       <McBtn tone="dark" style={{width:"100%", minHeight:54, fontSize:15, background:"#0D9488", borderColor:"#0D9488", color:"#fff"}} disabled={!selectedCount} title={!selectedCount ? tr(lang,"Отметьте объекты галочкой «В подборку»") : ""} onClick={sendSelected}>📨 {tr(lang,"Отправить подборку")}{selectedCount ? ` (${selectedCount})` : ` — ${tr(lang,"отметьте «В подборку»")}`}</McBtn>
       <McLegend lang={lang}/>
@@ -3811,7 +3830,7 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
           <div style={{display:"flex", alignItems:"center", gap:8, padding:"8px 12px", borderRadius:12, background:MC[ck].bg, color:MC[ck].ink, borderLeft:`6px solid ${MC[ck].c}`}}><b style={{flex:1}}>{tr(lang,gt)}</b><McBadge bg={MC[ck].c} ink="#fff">{list.length}</McBadge></div>
           {list.map(r=><ResultRow key={r.id} r={r}/>)}</section>; })}
     </div>}
-    {m && <div className="row" style={{gap:6}}><select className="input" value={manualId} onChange={e=>setManualId(e.target.value)}><option value="">{tr(lang,"+ Добавить объект из базы вручную")}</option>{properties.filter(p=>isDbLeadId(p.id)).map(p=><option key={p.id} value={p.id}>{p.title} · {amMoney(p.price,p.currency||"USD")}</option>)}</select>{manualId&&<Button variant="soft" onClick={addManual}>{tr(lang,"Добавить")}</Button>}</div>}
+    {m && mk?.show_secondary !== false && <div className="row" style={{gap:6}}><select className="input" value={manualId} onChange={e=>setManualId(e.target.value)}><option value="">{tr(lang,"+ Добавить объект из базы вручную")}</option>{properties.filter(p=>isDbLeadId(p.id)).map(p=><option key={p.id} value={p.id}>{p.title} · {amMoney(p.price,p.currency||"USD")}</option>)}</select>{manualId&&<Button variant="soft" onClick={addManual}>{tr(lang,"Добавить")}</Button>}</div>}
 
     {m && selectedCount>0 && <div id={`am-sel-${leadId}`} className="card" style={{padding:10, display:"grid", gap:6}}>
       <b>{tr(lang,"Подборка для клиента")} · {tr(lang,"выбрано")} {selectedCount}</b>
