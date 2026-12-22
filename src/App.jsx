@@ -3494,7 +3494,9 @@ function LeadPeek({x, lang="ru", om, onClose, onOpenFull, onCall, onTask, onStag
     addLeadHistory(x.l, "system", `${T("Бюджет")}: ${amMoney(n, bud.c)}`, profile);
     setBudText(amMoney(n, bud.c)); setBud(null); onBudgetSaved && onBudgetSaved(); };
   useEffect(() => { let off = false; supabase.from("lead_history").select("kind,text,created_at,author_name").eq("lead_id", Number(x.l.id)).order("created_at",{ascending:false}).limit(5).then(({data}) => { if(!off) setHist(data||[]); }); return () => { off = true; }; }, [x.l.id]);
-  const fresh = (om?.rows||[]).filter(r => String(r.lead_id)===String(x.l.id) && OM_OPEN.includes(r.status));
+  const budUsd = (x.p?.currency || "USD") === "USD" ? Number(x.p?.budget) || null : null;
+  const fresh = (om?.rows||[]).filter(r => String(r.lead_id)===String(x.l.id) && OM_OPEN.includes(r.status))
+    .filter(r => !budUsd || !r.price_usd || Number(r.price_usd) <= budUsd); // 22.12: дороже бюджета клиента не показываем
   const [showNew,setShowNew] = useState(true); const [newBusy,setNewBusy] = useState(null); // новые варианты сразу раскрыты
   const box = (bg, ink) => ({padding:"10px 12px", borderRadius:14, background:bg, color:ink});
   return <div className="lhPeekWrap" onClick={onClose} style={{position:"fixed", inset:0, zIndex:2400, background:"rgba(0,0,0,.45)", display:"flex", justifyContent:"flex-end", alignItems:"stretch"}}>
@@ -3766,7 +3768,7 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
   const [autoBusy,setAutoBusy] = useState("");
   useEffect(() => {
     if(!loaded || !m || !mk || mk.show_secondary === false || busy) return;
-    if(["awaiting_params","none"].includes(m.status) && !autoRef.current.refresh){ // параметры из заметки → пересчёт при открытии карточки autoRef.current.refresh = true; setAutoBusy("params");
+    if(!autoRef.current.refresh){ // 22.12: при каждом открытии карточки (раз за сессию) — параметры из заметки, пересчёт, перепроверка «новых объектов» по бюджету autoRef.current.refresh = true; setAutoBusy("params");
       (async () => { try{ await supabase.rpc("lead_match_refresh",{p_lead:leadId, p_rates:await amRates()}); await load(); } finally { setAutoBusy(""); } })(); return; }
     if(m.status !== "awaiting_params" && prof?.city && !autoRef.current.ana && m.analytics_offer_status !== "done" && !results.some(r => r.source === "analytics")){
       autoRef.current.ana = true; setAutoBusy("ana");
