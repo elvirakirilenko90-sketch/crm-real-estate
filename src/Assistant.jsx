@@ -328,7 +328,7 @@ export default function AssistantPage({currentProfile, lang = "ru", onOpenLead})
   const chips = crm ? [T("Что у меня сегодня?"), `${T("Новый клиент")}: `, `${T("Подбор новостроек")} для `, `${T("Сводка по клиенту")} `]
     : [lang === "uk" ? "Напиши оголошення про продаж квартири" : "Напиши объявление о продаже квартиры", lang === "uk" ? "Порахуй розстрочку" : "Посчитай рассрочку", lang === "uk" ? "Переклади на англійську" : "Переведи на английский", lang === "uk" ? "Як відповісти клієнту на заперечення" : "Как ответить клиенту на возражение"];
   return <div style={{display:"grid", gridTemplateRows:"auto 1fr auto", gridTemplateColumns:"minmax(0, 1fr)", minHeight:"calc(100vh - 210px)", gap:0, maxWidth:820, margin:"0 auto", position:"relative"}}>
-    <div style={{display:"grid", gap:8, padding:"6px 2px 10px", borderBottom:`1px solid ${LINE}`}}>
+    <div style={{display:"grid", gridTemplateColumns:"minmax(0, 1fr)", gap:8, padding:"6px 2px 10px", borderBottom:`1px solid ${LINE}`}}>
       <div style={{display:"flex", alignItems:"center", gap:8}}>
         <button aria-label={T("Чаты")} title={T("Чаты")} style={{...btn(false), width:44, padding:0}} onClick={() => { setDrawer(true); loadChats(); }}>☰</button>
         <div style={{flex:1, minWidth:0}}><b style={{fontSize:17, display:"block", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis"}}>{chatId ? (chats.find(c => c.id === chatId)?.title || T("Помощник")) : T("Новый чат")}</b>
@@ -384,7 +384,7 @@ export default function AssistantPage({currentProfile, lang = "ru", onOpenLead})
       <div ref={endRef}/>
     </div>
 
-    <div style={{display:"grid", gap:8, padding:"10px 2px 4px", borderTop:`1px solid ${LINE}`, position:"sticky", bottom:0, background:"var(--bg, #0B0B0C)"}}>
+    <div style={{display:"grid", gridTemplateColumns:"minmax(0, 1fr)", gap:8, padding:"10px 2px 4px", borderTop:`1px solid ${LINE}`, position:"sticky", bottom:0, background:"var(--bg, #0B0B0C)"}}>
       {(att.length > 0 || reading) && <div style={{display:"flex", gap:6, flexWrap:"wrap", alignItems:"center"}}>
         {att.map((a, i) => <span key={i} style={{position:"relative", display:"inline-flex", alignItems:"center"}}>
           {a.kind === "image" ? <img src={a.thumb} alt={a.name} style={{width:56, height:56, objectFit:"cover", borderRadius:10, border:`1px solid ${LINE}`}}/> : <span style={{...chip, minHeight:34, display:"inline-flex", alignItems:"center", cursor:"default"}}>📎 {a.name} <small style={{color:MUTED, marginLeft:6}}>{a.note}</small></span>}
