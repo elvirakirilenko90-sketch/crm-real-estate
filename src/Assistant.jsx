@@ -232,7 +232,7 @@ export default function AssistantPage({currentProfile, lang = "ru", onOpenLead})
     const r = await call({action:"chat", messages:history, lang, crm});
     if(gen !== genRef.current) return; // нажали «Стоп» или открыли другой чат
     setBusy(false); if(r.usage) setSt(x => ({...x, usage:r.usage}));
-    if(!r.ok){ setErr(r.error || "Ошибка"); if(viaVoice) say(r.error || "Ошибка"); return; }
+    if(!r.ok){ setErr(r.error || "Ошибка"); if(viaVoice) say(r.error || "Ошибка"); saveChat(list); return; } // вопрос сохраняется, даже если ИИ не ответил
     const props = (r.proposals || []).map(p => ({...p, state:"new"}));
     const next = [...list, {role:"assistant", content:r.reply || "", proposals:props, model:r.model, at:Date.now()}];
     setMsgs(next); saveChat(next);
@@ -377,7 +377,10 @@ export default function AssistantPage({currentProfile, lang = "ru", onOpenLead})
       {err && <div role="alert" style={{background:"rgba(239,68,68,.12)", color:"#fca5a5", borderRadius:12, padding:"10px 12px", fontSize:14, display:"grid", gap:8}}>{err}
         {/429|исчерпан|баланс|402|401/i.test(err) && <>
           <span style={{color:"#fde68a"}}>{lang === "uk" ? "Можна підключити інший ШІ (є безкоштовні — Gemini, Groq) або відкрити питання у своєму застосунку кнопкою «↗ Продовжити в…»." : "Можно подключить другой ИИ (есть бесплатные — Gemini, Groq) или открыть вопрос в своём приложении кнопкой «↗ Продолжить в…»."}</span>
-          <button style={{...btn(true), justifySelf:"start"}} onClick={() => { setErr(""); setInitProv("gemini"); setView("settings"); }}>{lang === "uk" ? "Підключити інший ШІ" : "Подключить другой ИИ"}</button></>}</div>}
+          <button style={{...btn(true), justifySelf:"start"}} onClick={() => { setErr(""); setInitProv("gemini"); setView("settings"); }}>{lang === "uk" ? "Підключити інший ШІ" : "Подключить другой ИИ"}</button></>}
+        {msgs.length > 0 && msgs[msgs.length - 1].role === "user" && <div style={{display:"flex", gap:6, flexWrap:"wrap", alignItems:"center"}}>
+          <span style={{color:MUTED, fontSize:13}}>↗ {lang === "uk" ? "Спитати у своєму застосунку:" : "Спросить в своём приложении:"}</span>
+          {HANDOFF.slice(0, 5).map(h => <button key={h.id} style={{...mini, color:"inherit"}} onClick={() => goHandoff(h, msgs.length - 1)}>{h.label}</button>)}</div>}</div>}
       <div ref={endRef}/>
     </div>
 

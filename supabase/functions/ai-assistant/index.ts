@@ -25,7 +25,7 @@ type Prov = { label: string; base: string; kind: "openai" | "anthropic" | "make"
 const PROV: Record<string, Prov> = {
   vercel: { label: "ChatGPT через Vercel (бесплатно, без ключа)", base: "", kind: "vercel", keyHint: /./, prefer: [/^openai\/gpt-5\.4-mini$/] },
   make: { label: "ChatGPT через Make (без своего ключа)", base: "", kind: "make", keyHint: /./, prefer: [/^gpt-5\.4-mini$/] },
-  openai: { label: "OpenAI (ChatGPT)", base: "https://api.openai.com/v1", kind: "openai", keyHint: /^sk-/, prefer: [/^gpt-5(\.\d+)?-mini$/, /^gpt-5.*mini/, /^gpt-6.*luna/, /^gpt-6.*terra/, /^gpt-6.*mini/, /^gpt-4\.1-mini$/, /^gpt-4o-mini$/, /^gpt-6/, /^gpt-5/, /^gpt-4/] },
+  openai: { label: "OpenAI (ChatGPT)", base: "https://api.openai.com/v1", kind: "openai", keyHint: /^sk-/, prefer: [/^gpt-5(\.\d+)?-mini$/, /^gpt-5.*mini/, /^gpt-6.*luna/, /^gpt-6.*terra/, /^gpt-6.*mini/, /^gpt-4\.1-mini$/, /^gpt-4o-mini$/, /^gpt-6/, /^gpt-5/, /^gpt-4/], paid: true },
   gemini: { label: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", kind: "openai", keyHint: /^AI/, prefer: [/gemini-[\d.]+-flash$/, /gemini-.*flash(?!.*(lite|image|tts|live|audio|thinking))/, /gemini-.*flash/, /gemini/] },
   openrouter: { label: "OpenRouter", base: "https://openrouter.ai/api/v1", kind: "openai", keyHint: /^sk-or-/, prefer: [/:free$/] },
   github: { label: "ChatGPT через GitHub (бесплатно)", base: "https://models.github.ai/inference", kind: "openai", keyHint: /^(github_pat_|ghp_)/, prefer: [/^openai\/gpt-4\.1-mini$/, /^openai\/gpt-5-mini$/, /^openai\/gpt-4o-mini$/, /^openai\/gpt-4\.1$/, /^openai\//] },
