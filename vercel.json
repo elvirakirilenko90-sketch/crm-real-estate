@@ -1,0 +1,6 @@
+{
+  "functions": {
+    "api/stt.js": { "maxDuration": 60 },
+    "api/llm.js": { "maxDuration": 60 }
+  }
+}
