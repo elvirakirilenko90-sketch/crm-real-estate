@@ -424,7 +424,7 @@ Object.assign(uiCalendar.uk, {"мес":"міс", "ПВ":"ПВ", "ПВ мин.":"
   "Показывать в автоподборе":"Показувати в автопідборі", "Новостройки":"Новобудови", "авто":"авто",
   "Клиент хочет рассрочку с первым взносом — вторичка выключена автоматически. Поставьте галочку, если всё же нужно показать.":"Клієнт хоче розстрочку з першим внеском — вторинку вимкнено автоматично. Поставте галочку, якщо все ж треба показати.",
   "Вторичка выключена — варианты из базы CRM, площадок и уведомления о новых объектах не показываются.":"Вторинку вимкнено — варіанти з бази CRM, майданчиків і сповіщення про нові об'єкти не показуються.",
-  "Новостройки выключены для этого клиента.":"Новобудови вимкнено для цього клієнта.", "Вторичка не подбирается":"Вторинка не підбирається", "заполните":"заповніть", "Заполнить параметры":"Заповнити параметри", "Есть подходящие новостройки":"Є відповідні новобудови", "предложите клиенту":"запропонуйте клієнту",
+  "Новостройки выключены для этого клиента.":"Новобудови вимкнено для цього клієнта.", "Вторичка не подбирается":"Вторинка не підбирається", "Беру условия из заметки клиента…":"Беру умови з нотатки клієнта…", "Ищу варианты вторички на площадках под клиента…":"Шукаю варіанти вторинки на майданчиках під клієнта…", "Где работает агентство?":"Де працює агенція?", "Вторичка будет подбираться только в этом городе и области: база CRM, новые объекты и поиск на площадках. Новостройки — без изменений.":"Вторинка підбиратиметься лише в цьому місті й області: база CRM, нові об'єкти та пошук на майданчиках. Новобудови — без змін.", "Например: Одесса":"Наприклад: Одеса", "Область":"Область", "Только город":"Лише місто", "Ещё города (через запятую, необязательно)":"Ще міста (через кому, необов'язково)", "Черноморск, Южный":"Чорноморськ, Южне", "Подтверждено":"Підтверджено", "Изменить может только администратор агентства.":"Змінити може лише адміністратор агенції.", "Укажите город или область":"Вкажіть місто або область", "заполните":"заповніть", "Заполнить параметры":"Заповнити параметри", "Есть подходящие новостройки":"Є відповідні новобудови", "предложите клиенту":"запропонуйте клієнту",
   "Новостройки под клиента":"Новобудови під клієнта", "вариантов в":"варіантів у", "нет вариантов":"немає варіантів", "Условия клиента":"Умови клієнта",
   "В карточке нет условий оплаты — укажите первый взнос, платёж в месяц или бюджет":"У картці немає умов оплати — вкажіть перший внесок, платіж на місяць або бюджет",
   "Первый взнос, $":"Перший внесок, $", "Платёж в месяц до, $":"Платіж на місяць до, $", "Подобрать по этим условиям":"Підібрати за цими умовами",
@@ -2374,6 +2374,46 @@ async function amEnsureProfile(lead){
   return again || row;
 }
 
+// ===== Город и область работы агентства (22.12.2026) =====
+// Вторичка (база CRM, мониторинг новых объектов, поиск на площадках) подбирается только в этом городе / области.
+// Администратор подтверждает при входе в CRM; позже меняет в «Доступ» → агентство → «📍 Город и область».
+const UA_REGIONS = ["Одесская область","Киевская область","г. Киев","Львовская область","Днепропетровская область","Харьковская область","Николаевская область","Херсонская область","Запорожская область","Винницкая область","Ивано-Франковская область","Закарпатская область","Черновицкая область","Тернопольская область","Хмельницкая область","Житомирская область","Ровенская область","Волынская область","Черкасская область","Кировоградская область","Полтавская область","Сумская область","Черниговская область","Донецкая область","Луганская область"];
+function AgencyAreaModal({agencyId=null, lang="ru", onClose, onSaved}){
+  const T = x => tr(lang, x);
+  const [a,setA] = useState(null); const [f,setF] = useState({city:"", region:"", cities:""}); const [busy,setBusy] = useState(false);
+  useEffect(() => { (async () => { const {data} = await supabase.rpc("agency_area_get", {p_agency:agencyId}); setA(data || {});
+    setF({city:data?.work_city || "", region:data?.work_region || "", cities:(data?.work_cities || []).join(", ")}); })(); }, [agencyId]);
+  const save = async () => {
+    if(!f.city.trim() && !f.region) return alert(T("Укажите город или область"));
+    setBusy(true);
+    const {data, error} = await supabase.rpc("agency_area_set", {p_agency:a.id, p_city:f.city, p_region:f.region, p_cities:f.cities.split(/[,;\n]/).map(x => x.trim()).filter(Boolean)});
+    setBusy(false); if(error) return alert(error.message); onSaved?.(data); onClose?.();
+  };
+  if(!a) return null;
+  return <Modal onClose={onClose}>
+    <div className="row"><h2 style={{margin:0}}>📍 {T("Где работает агентство?")}</h2><button className="icon" onClick={onClose}>×</button></div>
+    <p className="muted" style={{margin:"6px 0 10px"}}>{T("Вторичка будет подбираться только в этом городе и области: база CRM, новые объекты и поиск на площадках. Новостройки — без изменений.")}</p>
+    <div style={{display:"grid", gap:10}}>
+      <label><small>{T("Город")}</small><input className="input" list="agency-area-cities" value={f.city} onChange={e => setF({...f, city:e.target.value})} placeholder={T("Например: Одесса")}/></label>
+      <datalist id="agency-area-cities">{["Одесса","Киев","Львов","Днепр","Харьков","Черноморск","Южный","Николаев","Ивано-Франковск","Ужгород","Винница"].map(c => <option key={c} value={c}/>)}</datalist>
+      <label><small>{T("Область")}</small><select className="input" value={f.region} onChange={e => setF({...f, region:e.target.value})}><option value="">{T("Только город")}</option>{UA_REGIONS.map(r => <option key={r} value={r}>{T(r)}</option>)}</select></label>
+      <label><small>{T("Ещё города (через запятую, необязательно)")}</small><input className="input" value={f.cities} onChange={e => setF({...f, cities:e.target.value})} placeholder={T("Черноморск, Южный")}/></label>
+      {a.work_area_confirmed_at && <small className="muted">{T("Подтверждено")}: {new Date(a.work_area_confirmed_at).toLocaleString("uk-UA")} · {a.work_area_confirmed_by || ""}</small>}
+      <Button className="full" disabled={busy || !a.can_edit} onClick={save}>{busy ? "⏳" : "✓"} {T("Сохранить")}</Button>
+      {!a.can_edit && <small className="muted">{T("Изменить может только администратор агентства.")}</small>}
+    </div>
+  </Modal>;
+}
+// при входе: администратору, если город / область агентства ещё не подтверждены («×» — спросить при следующем входе)
+function AgencyAreaPrompt({role, lang="ru"}){
+  const isAdmin = role === "Администратор директор" || role === "Администратор тех отдел";
+  const [show,setShow] = useState(false);
+  useEffect(() => { if(!isAdmin) return; try{ if(sessionStorage.getItem("agencyAreaLater")) return; }catch{}
+    supabase.rpc("agency_area_get").then(({data}) => { if(data?.can_edit && !data.work_area_confirmed_at) setShow(true); }); }, [isAdmin]);
+  if(!show) return null;
+  return <AgencyAreaModal lang={lang} onClose={() => { try{ sessionStorage.setItem("agencyAreaLater","1"); }catch{} setShow(false); }}/>;
+}
+
 // Окно «Первое касание»: одно на клиента, только назначенному менеджеру
 function FirstTouchWatcher({currentProfile, leads=[], onOpenLead, lang="ru"}){
   const me = String(currentProfile?.email || "").toLowerCase();
@@ -3579,6 +3619,46 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
   </div>;
 }
 
+// поиск вариантов вторички на площадках по параметрам клиента (город — из карточки или города агентства); дубли объединяются
+async function amFetchAnalytics(prof, m, results=[]){
+  const limit = Number(m?.matching_parameters?.limit_usd || 0) || null;
+  const rooms = prof.rooms_min && prof.rooms_min === prof.rooms_max ? String(prof.rooms_min) : (prof.rooms_min ? `${prof.rooms_min}+` : null);
+  const body = {country:"Украина", city:prof.city||"", district:prof.district||"", property_type:prof.property_type||"", deal_type:prof.deal_type||"Продажа", rooms, price_to:limit, area_from:prof.area_from, area_to:prof.area_to, floor_from:prof.floor_from, floor_to:prof.floor_to, complex:prof.complex_name||"", page:1, pages:1};
+  const srcs = ["OLX","DIM.RIA Украина","RIELTOR.UA","REM","ЛУН"];
+  const res = await Promise.all(srcs.map(s => supabase.functions.invoke("analytics-live-search-v3",{body:{...body, sources:[s]}}).then(r => r.data?.results||[]).catch(()=>[])));
+  const all = res.flat().flatMap(r => (r.items||[]).map(x => ({...x, _src:r.source})));
+  // дубли: одна ссылка или тот же объект на разных площадках (комнаты, площадь, цена ±5%)
+  const out = [];
+  for(const x of all){
+    const url = String(x.source_url||"").replace(/[?#].*$/,""); if(!url) continue;
+    const key2 = `${Number(x.rooms)||0}|${Math.round(Number(x.area)||0)}|${Math.round((Number(x.price)||0)/2000)}`;
+    const dup = out.find(o => o._url===url || (Number(x.area) && o._k2===key2 && Math.abs((Number(o.price)||0)-(Number(x.price)||0)) <= 0.05*Math.max(Number(o.price)||1,1)));
+    if(dup){ dup._also = [...(dup._also||[]), {source:x._src, url}]; continue; }
+    if(results.some(r => r.dedupe_key === `url:${url.toLowerCase()}`)) continue;
+    out.push({...x, _url:url, _k2:key2}); if(out.length >= 60) break;
+  }
+  return {items:out, errors:res.flat().filter(r=>r.ok===false).map(r=>r.source)};
+}
+// автоподбор вторички (22.12): один раз на клиента — варианты с площадок в «Найденные варианты»; если в подборке пусто — 5 лучших в бюджете сразу отмечены
+async function amAutoAnalytics(leadId, prof, m, results=[]){
+  const {items} = await amFetchAnalytics(prof, m, results);
+  const budget = Number(m?.matching_parameters?.budget_usd || 0) || null;
+  const usd = x => (x.currency||"USD")==="USD" ? Number(x.price)||null : null;
+  const top = items.filter(x => Number(x.price) > 0).sort((a,b) => { const ia = !budget || (usd(a)||0) <= budget, ib = !budget || (usd(b)||0) <= budget; return (ib - ia) || ((b.photo_urls||[]).length - (a.photo_urls||[]).length); }).slice(0, 12);
+  let pos = results.length;
+  const rows = top.map(x => { const price = Number(x.price)||null, pu = usd(x);
+    return {lead_id:leadId, source:"analytics", source_url:x._url, dedupe_key:`url:${x._url.toLowerCase()}`, title:x.title, price, currency:x.currency||"USD", price_usd:pu,
+      within_budget:!budget || (pu||0) <= budget, over_budget_by:budget && pu > budget ? pu - budget : null, state:"suggested", check_status:"unknown", position:++pos,
+      matched:[`источник: ${x._src}`, "автоподбор"], snapshot:{link:x._url, also:x._also||[], city:x.city, district:x.district, address:x.address, complex_name:x.complex_name, property_type:x.property_type, area:x.area, rooms:x.rooms, floor:x.floor, total_floors:x.total_floors, description:String(x.description||"").slice(0,3000), photos:(x.photo_urls || [x.main_photo_url]).filter(Boolean).slice(0,12)}}; });
+  if(rows.length) await supabase.from("lead_match_results").upsert(rows, {onConflict:"lead_id,dedupe_key", ignoreDuplicates:true});
+  if(!results.some(r => r.state === "selected")){
+    const {data:sug} = await supabase.from("lead_match_results").select("id").eq("lead_id", leadId).eq("state","suggested").eq("within_budget", true).order("position",{ascending:true}).limit(5);
+    if((sug||[]).length) await supabase.from("lead_match_results").update({state:"selected", updated_at:new Date().toISOString()}).in("id", sug.map(x => x.id));
+  }
+  await supabase.rpc("lead_match_offer",{p_lead:leadId, p_kind:"analytics", p_answer:"done"});
+  return rows.length;
+}
+
 function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="", lang="ru", onOpenProperty}){
   const leadId = isDbLeadId(lead.id) ? Number(lead.id) : null;
   const isAdmin = role === "Администратор директор" || role === "Администратор тех отдел";
@@ -3609,6 +3689,16 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
     setLoaded(true);
   }, [leadId]);
   useEffect(() => { load(); }, [load]);
+  // 22.12: вторичка сама — параметры из заметки (сервер), затем поиск на площадках один раз; при снятой галочке «Вторинка» не запускается
+  const autoRef = useRef({refresh:false, ana:false}); const [autoBusy,setAutoBusy] = useState("");
+  useEffect(() => {
+    if(!loaded || !m || !mk || mk.show_secondary === false || busy) return;
+    if(m.status === "awaiting_params" && !autoRef.current.refresh){ autoRef.current.refresh = true; setAutoBusy("params");
+      (async () => { try{ await supabase.rpc("lead_match_refresh",{p_lead:leadId, p_rates:await amRates()}); await load(); } finally { setAutoBusy(""); } })(); return; }
+    if(m.status !== "awaiting_params" && prof?.city && prof?.budget && !autoRef.current.ana && m.analytics_offer_status !== "done" && !results.some(r => r.source === "analytics")){
+      autoRef.current.ana = true; setAutoBusy("ana");
+      (async () => { try{ await amAutoAnalytics(leadId, prof, m, results); await load(); } catch(e){ console.warn("auto analytics", e); } finally { setAutoBusy(""); } })(); }
+  }, [loaded, m, mk, prof, results, busy, leadId, load]);
   // «Решить позже»: вопрос показывается при следующем открытии карточки — один раз
   const remindNow = !!m && m.budget_extension_status === "later" && !m.budget_extension_reminded_at;
   useEffect(() => { if(remindNow && !remindedRef.current){ remindedRef.current = true; supabase.rpc("lead_match_seen",{p_lead:leadId, p_reminder:true}); } }, [remindNow, leadId]);
@@ -3643,23 +3733,8 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
   const searchAnalytics = async () => {
     if(!prof) return alert(tr(lang,"Сначала заполните параметры подбора"));
     setAn({loading:true, items:[], picked:{}});
-    const limit = Number(m?.matching_parameters?.limit_usd || 0) || null;
-    const rooms = prof.rooms_min && prof.rooms_min === prof.rooms_max ? String(prof.rooms_min) : (prof.rooms_min ? `${prof.rooms_min}+` : null);
-    const body = {country:"Украина", city:prof.city||"", district:prof.district||"", property_type:prof.property_type||"", deal_type:prof.deal_type||"Продажа", rooms, price_to:limit, area_from:prof.area_from, area_to:prof.area_to, floor_from:prof.floor_from, floor_to:prof.floor_to, complex:prof.complex_name||"", page:1, pages:1};
-    const srcs = ["OLX","DIM.RIA Украина","RIELTOR.UA","REM","ЛУН"];
-    const res = await Promise.all(srcs.map(s => supabase.functions.invoke("analytics-live-search-v3",{body:{...body, sources:[s]}}).then(r => r.data?.results||[]).catch(()=>[])));
-    const all = res.flat().flatMap(r => (r.items||[]).map(x => ({...x, _src:r.source})));
-    // дубли: одна ссылка или тот же объект на разных площадках (комнаты, площадь, цена ±5%)
-    const seen = new Map(); const out = [];
-    for(const x of all){
-      const url = String(x.source_url||"").replace(/[?#].*$/,""); if(!url) continue;
-      const key2 = `${Number(x.rooms)||0}|${Math.round(Number(x.area)||0)}|${Math.round((Number(x.price)||0)/2000)}`;
-      const dup = out.find(o => o._url===url || (Number(x.area) && o._k2===key2 && Math.abs((Number(o.price)||0)-(Number(x.price)||0)) <= 0.05*Math.max(Number(o.price)||1,1)));
-      if(dup){ dup._also = [...(dup._also||[]), {source:x._src, url}]; continue; }
-      if(results.some(r => r.dedupe_key === `url:${url.toLowerCase()}`)) continue;
-      out.push({...x, _url:url, _k2:key2}); if(out.length >= 60) break;
-    }
-    setAn({loading:false, items:out, picked:{}, errors:res.flat().filter(r=>r.ok===false).map(r=>r.source)});
+    const {items, errors} = await amFetchAnalytics(prof, m, results);
+    setAn({loading:false, items, picked:{}, errors});
   };
   const addAnalytics = async () => {
     const picked = an.items.filter(x => an.picked[x._url]); if(!picked.length) return;
@@ -3824,6 +3899,7 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
       onSend={items=>{ setAnaOpen(false); setAmComposer(items); }}/>}
     {amComposer && <PresentationComposer lead={lead} leadDbId={leadId} items={amComposer} properties={properties} currentProfile={currentProfile} agencyName={agencyName} lang={lang} onClose={()=>{ setAmComposer(null); load(); }}/>}
     {busy==="run" && <p className="muted">⏳ {tr(lang,"Подбор выполняется…")}</p>}
+    {autoBusy && <p style={{margin:0, padding:"8px 12px", borderRadius:12, background:"rgba(99,102,241,.12)", border:"1px solid #6366F1", fontWeight:700}}>⏳ {autoBusy==="params" ? tr(lang,"Беру условия из заметки клиента…") : tr(lang,"Ищу варианты вторички на площадках под клиента…")}</p>}
 
     {an && <div className="card" style={{padding:10}}>
       <div className="row"><b>{tr(lang,"Варианты из «Аналитики»")}</b><button className="icon" onClick={()=>setAn(null)}>×</button></div>
@@ -8606,6 +8682,7 @@ function Help({help,setHelp,leads,setLeads,onOpen,currentProfile,role,lang="ru"}
 function Access({agencies,setAgencies,users,setUsers}) {
   const [agency,setAgency] = useState({name:""});
   const [editingAgency,setEditingAgency] = useState(null);
+  const [areaAgency,setAreaAgency] = useState(null); // окно «Город и область работы агентства»
   const [user,setUser] = useState({agency_id:"",full_name:"",phone:"",email:"",role:"Менеджер по продажам",birth_date:""});
   const [editingUser,setEditingUser] = useState(null);
 
@@ -8711,9 +8788,10 @@ function Access({agencies,setAgencies,users,setUsers}) {
       const list = users.filter(u => String(u.agency_id) === String(a.id));
       return <div className="card" key={a.id}>
         <div className="row">
-          <section><h3>{a.name}</h3><p className="muted">ID агентства: {a.id} · {a.status || "active"}</p></section>
+          <section><h3>{a.name}</h3><p className="muted">ID агентства: {a.id} · {a.status || "active"}{a.work_city || a.work_region ? ` · 📍 ${[a.work_city, a.work_region, ...(a.work_cities || [])].filter(Boolean).join(", ")}` : " · 📍 город не указан"}</p></section>
           <div className="grid2" style={{maxWidth:360}}>
             <Button variant="soft" onClick={()=>setEditingAgency(a)}>Редактировать</Button>
+            <Button variant="soft" onClick={()=>setAreaAgency(a.id)}>📍 Город и область</Button>
             <Button variant="danger" onClick={()=>deleteAgency(a.id)}>Удалить агентство</Button>
           </div>
         </div>
@@ -8725,6 +8803,7 @@ function Access({agencies,setAgencies,users,setUsers}) {
       </div>;
     })}
 
+    {areaAgency && <AgencyAreaModal agencyId={areaAgency} onClose={()=>setAreaAgency(null)} onSaved={d=>setAgencies(prev=>prev.map(x=>String(x.id)===String(d?.id)?{...x, work_city:d.work_city, work_region:d.work_region, work_cities:d.work_cities, work_area_confirmed_at:d.work_area_confirmed_at}:x))}/>}
     {editingAgency && <Modal onClose={()=>setEditingAgency(null)}>
       <div className="row"><h2>Редактировать агентство</h2><button className="icon" onClick={()=>setEditingAgency(null)}>×</button></div>
       <input className="input" value={editingAgency.name || ""} onChange={e=>setEditingAgency({...editingAgency,name:e.target.value})}/>
@@ -13045,6 +13124,7 @@ export default function App(){
         {page==="more"&&<More onLeadsImported={()=>loadFromSupabase(currentProfile)} onOpenLead={openLeadById} role={role} setRole={setRole} setPage={setPage} theme={theme} setTheme={setTheme} lang={lang} setLang={setLang} leads={leads} setLeads={setLeads} users={users} currentProfile={currentProfile} onLogout={signOut} agencyName={agencyName}/>} 
         <Bottom page={page} setPage={setPage} lang={lang} role={role}/>
         {currentProfile?.email&&<FirstTouchWatcher currentProfile={currentProfile} leads={leads} onOpenLead={openLeadById} lang={lang}/>}
+        {currentProfile?.email&&<AgencyAreaPrompt role={role} lang={lang}/>}
         {currentProfile?.email&&<ClientReactionNotifier me={currentProfile.email} onOpenLead={openLeadById} lang={lang}/>}
         {currentProfile?.email&&!omList&&<ObjectMatchNotifier om={om} properties={properties} onOpenLead={openLeadById} onOpenProperty={setProperty} lang={lang}/>}
         {omList&&<ObjectMatchList om={om} isAdmin={["Администратор директор","Администратор тех отдел"].includes(role)} lang={lang} properties={properties} onOpenLead={id=>{setOmList(false);openLeadById(id);}} onOpenProperty={p=>{setOmList(false);setProperty(p);}} onClose={()=>setOmList(false)}/>}
