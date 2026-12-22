@@ -424,7 +424,7 @@ Object.assign(uiCalendar.uk, {"мес":"міс", "ПВ":"ПВ", "ПВ мин.":"
   "Показывать в автоподборе":"Показувати в автопідборі", "Новостройки":"Новобудови", "авто":"авто",
   "Клиент хочет рассрочку с первым взносом — вторичка выключена автоматически. Поставьте галочку, если всё же нужно показать.":"Клієнт хоче розстрочку з першим внеском — вторинку вимкнено автоматично. Поставте галочку, якщо все ж треба показати.",
   "Вторичка выключена — варианты из базы CRM, площадок и уведомления о новых объектах не показываются.":"Вторинку вимкнено — варіанти з бази CRM, майданчиків і сповіщення про нові об'єкти не показуються.",
-  "Новостройки выключены для этого клиента.":"Новобудови вимкнено для цього клієнта.",
+  "Новостройки выключены для этого клиента.":"Новобудови вимкнено для цього клієнта.", "Вторичка не подбирается":"Вторинка не підбирається", "заполните":"заповніть", "Заполнить параметры":"Заповнити параметри",
   "Новостройки под клиента":"Новобудови під клієнта", "вариантов в":"варіантів у", "нет вариантов":"немає варіантів", "Условия клиента":"Умови клієнта",
   "В карточке нет условий оплаты — укажите первый взнос, платёж в месяц или бюджет":"У картці немає умов оплати — вкажіть перший внесок, платіж на місяць або бюджет",
   "Первый взнос, $":"Перший внесок, $", "Платёж в месяц до, $":"Платіж на місяць до, $", "Подобрать по этим условиям":"Підібрати за цими умовами",
@@ -3467,7 +3467,7 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
   const T = x => tr(lang, x);
   const [terms,setTerms] = useState(null); const [form,setForm] = useState(null); const [rows,setRows] = useState(null);
   const [busy,setBusy] = useState(""); const [open,setOpen] = useState(false); const [picked,setPicked] = useState({});
-  const lastOver = useRef({}); const [bare,setBare] = useState(false); // bare — менеджер попросил варианты без ремонта
+  const lastOver = useRef({}); const autoOpened = useRef(false); const [bare,setBare] = useState(false); // bare — менеджер попросил варианты без ремонта
   const [media,setMedia] = useState({src:{}, unit:{}}); // фото ЖК и планировки квартир для карточек (как в «Аналитике»)
   const run = useCallback(async (over = {}) => {
     if(!leadId) return; setBusy("search"); lastOver.current = over;
@@ -3475,6 +3475,7 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
     const tt = t || {}; setTerms(tt);
     setForm(f => f || {floorFrom:tt.floor_from ?? "", floorTo:tt.floor_to ?? "", first:tt.first ?? "", monthly:tt.monthly ?? "", budget:tt.budget ?? "", rooms:tt.rooms ?? "", district:tt.district ? NB_AM_DISTRICTS.find(d => nbDistrictKey(d) === nbDistrictKey(tt.district)) || tt.district : ""});
     setRows(error ? [] : (r || [])); setBusy("");
+    if(!autoOpened.current && (r || []).length){ autoOpened.current = true; setOpen(true); }
     const ids = (r || []).map(x => x.unit_id), sids = [...new Set((r || []).map(x => x.source_id))];
     if(ids.length){ const [{data:ss}, {data:us}] = await Promise.all([supabase.from("nb_sources").select("id,title,meta").in("id", sids), supabase.from("nb_units").select("id,nb_source_id,unit_key,unit_no,section,floor,rooms,area").in("id", ids)]);
       const src = Object.fromEntries((ss || []).map(x => [x.id, x])); setMedia({src, unit:Object.fromEntries((us || []).map(u => [u.id, u]))}); }
@@ -3756,12 +3757,17 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
         <label className={cn("chip", mk.show_secondary !== false && "active")} style={{fontWeight:800}}><input type="checkbox" style={{width:18,height:18}} disabled={busy==="market"} checked={mk.show_secondary !== false} onChange={e=>setMarket("sec", e.target.checked)}/> 🔑 {lang==="uk" ? "Вторинка" : lang==="en" ? "Resale" : "Вторичка"}{!mk.manual_secondary && <small className="muted" style={{marginLeft:4}}>({tr(lang,"авто")})</small>}</label></div>
       {mk.show_secondary === false && <small style={{color:"#B45309"}}>{mk.auto_block && !mk.manual_secondary ? tr(lang,"Клиент хочет рассрочку с первым взносом — вторичка выключена автоматически. Поставьте галочку, если всё же нужно показать.") : tr(lang,"Вторичка выключена — варианты из базы CRM, площадок и уведомления о новых объектах не показываются.")}</small>}
       {mk.show_newbuild === false && <small className="muted">{tr(lang,"Новостройки выключены для этого клиента.")}</small>}
+      {mk.show_secondary !== false && m?.status === "awaiting_params" && <div style={{display:"flex", gap:8, alignItems:"center", flexWrap:"wrap", padding:"8px 10px", borderRadius:12, background:"rgba(245,158,11,.12)", border:"1px solid #f59e0b"}}>
+        <small style={{flex:"1 1 200px", color:"#B45309"}}>🔑 {tr(lang,"Вторичка не подбирается")} — {String(m.no_results_reason || "").replace(/^Заполните/, tr(lang,"заполните"))}</small>
+        <button className="chip active" style={{fontWeight:800}} onClick={async()=>{ const p = prof || await amEnsureProfile(lead); setProf(p); setDraft({...p}); setEditProf(true); setTimeout(()=>document.getElementById(`am-prof-${leadId}`)?.scrollIntoView({behavior:"smooth", block:"start"}), 50); }}>✏️ {tr(lang,"Заполнить параметры")}</button></div>}
     </div>}
     {!m && <p className="muted">{tr(lang,"Автоподбор запускается при первом назначении клиента менеджеру. Для клиентов, распределённых раньше, его может запустить администратор.")}</p>}
     {m && <small className="muted">{tr(lang,"Назначен")}: {m.assigned_manager_name || m.assigned_manager_email || "—"} · {m.first_assignment_at?new Date(m.first_assignment_at).toLocaleString("uk-UA"):"—"} · {tr(lang,"запуск")}: {m.initial_matching_started_at?new Date(m.initial_matching_started_at).toLocaleString("uk-UA"):"—"} · {tr(lang,"обновлено")}: {m.updated_at?new Date(m.updated_at).toLocaleString("uk-UA"):"—"}</small>}
 
+    {mk?.show_newbuild !== false && <NbLeadMatch lead={lead} leadId={leadId} lang={lang} onSend={items => setAmComposer(items)}/>}
+
     {/* параметры подбора */}
-    <details open={editProf || !prof}><summary style={{cursor:"pointer",fontWeight:800}}>{tr(lang,"Параметры подбора")} {prof?.filled_from==="notes"&&<small className="muted">({tr(lang,"из заметки — проверьте")})</small>}</summary>
+    <details id={`am-prof-${leadId}`} open={editProf || !prof}><summary style={{cursor:"pointer",fontWeight:800}}>{tr(lang,"Параметры подбора")} {prof?.filled_from==="notes"&&<small className="muted">({tr(lang,"из заметки — проверьте")})</small>}</summary>
       <div className="formGrid" style={{marginTop:8}}>
         {F("deal_type","Тип сделки","text",[["",""],["Продажа","Продажа"],["Аренда","Аренда"]])}
         {F("property_type","Тип недвижимости","text",[["",""],["Квартира","Квартира"],["Дом","Дом"],["Участок","Участок"],["Коммерция","Коммерция"]])}
@@ -3803,7 +3809,6 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
       {m && mk?.show_secondary !== false && <button className="chip" disabled={!!busy || an?.loading} onClick={searchAnalytics}>⚡ {tr(lang,"Быстрый поиск на площадках")}</button>}
     </div>
     {mk?.show_secondary !== false && <McBtn tone="dark" style={{width:"100%", minHeight:52, fontSize:15, background:"#4338CA", borderColor:"#4338CA", color:"#fff"}} onClick={()=>setAnaOpen(true)}>📊 {tr(lang,"Открыть «Аналитику» с фильтрами клиента")}</McBtn>}
-    {mk?.show_newbuild !== false && <NbLeadMatch lead={lead} leadId={leadId} lang={lang} onSend={items => setAmComposer(items)}/>}
     {anaOpen && <AnalyticsForClient lead={lead} lang={lang} properties={properties} currentProfile={currentProfile} agencyName={agencyName}
       preset={amAnalyticsPreset({lead, prof, deal:prof?.deal_type, budget:m?.matching_parameters?.budget_usd || prof?.budget || undefined})} onClose={()=>setAnaOpen(false)}
       onSend={items=>{ setAnaOpen(false); setAmComposer(items); }}/>}
