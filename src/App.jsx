@@ -424,7 +424,7 @@ Object.assign(uiCalendar.uk, {"мес":"міс", "ПВ":"ПВ", "ПВ мин.":"
   "Показывать в автоподборе":"Показувати в автопідборі", "Новостройки":"Новобудови", "авто":"авто",
   "Клиент хочет рассрочку с первым взносом — вторичка выключена автоматически. Поставьте галочку, если всё же нужно показать.":"Клієнт хоче розстрочку з першим внеском — вторинку вимкнено автоматично. Поставте галочку, якщо все ж треба показати.",
   "Вторичка выключена — варианты из базы CRM, площадок и уведомления о новых объектах не показываются.":"Вторинку вимкнено — варіанти з бази CRM, майданчиків і сповіщення про нові об'єкти не показуються.",
-  "Новостройки выключены для этого клиента.":"Новобудови вимкнено для цього клієнта.", "Вторичка не подбирается":"Вторинка не підбирається", "заполните":"заповніть", "Заполнить параметры":"Заповнити параметри",
+  "Новостройки выключены для этого клиента.":"Новобудови вимкнено для цього клієнта.", "Вторичка не подбирается":"Вторинка не підбирається", "заполните":"заповніть", "Заполнить параметры":"Заповнити параметри", "Есть подходящие новостройки":"Є відповідні новобудови", "предложите клиенту":"запропонуйте клієнту",
   "Новостройки под клиента":"Новобудови під клієнта", "вариантов в":"варіантів у", "нет вариантов":"немає варіантів", "Условия клиента":"Умови клієнта",
   "В карточке нет условий оплаты — укажите первый взнос, платёж в месяц или бюджет":"У картці немає умов оплати — вкажіть перший внесок, платіж на місяць або бюджет",
   "Первый взнос, $":"Перший внесок, $", "Платёж в месяц до, $":"Платіж на місяць до, $", "Подобрать по этим условиям":"Підібрати за цими умовами",
@@ -3524,11 +3524,21 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
   const total = (rows || []).length, zhk = groups.length;
   const tsum = terms ? [terms.first && `${T("ПВ")} ${nbUsd(terms.first)}`, terms.monthly && `${nbUsd(terms.monthly)}/${T("мес")}`, terms.budget && `${T("бюджет")} ${nbUsd(terms.budget)}`,
     terms.district, (terms.floor_from != null || terms.floor_to != null) && `${T("этаж")} ${terms.floor_from ?? "…"}–${terms.floor_to ?? "…"}`, terms.rooms != null && (terms.rooms === 0 ? T("студия") : `${terms.rooms} ${T("комн.")}`), terms.installment && T("рассрочка")].filter(Boolean).join(" · ") : "";
-  return <div className="card" style={{padding:12, display:"grid", gap:8, border:"1.5px solid #F5C518"}}>
+  // есть подходящие квартиры → блок яркий (салатовая рамка, свечение, крупная плашка), чтобы менеджер не пропустил
+  const hot = total > 0 && busy !== "search";
+  return <div className="card" style={{padding:12, display:"grid", gap:8, border: hot ? "3px solid #84CC16" : "1.5px solid #F5C518",
+    background: hot ? "linear-gradient(180deg, rgba(163,230,53,.16), rgba(163,230,53,0) 160px)" : undefined, animation: hot ? "nbHotPulse 1.6s ease-in-out 4" : undefined, boxShadow: hot ? "0 0 0 4px rgba(132,204,22,.22)" : undefined}}>
+    {hot && <style>{"@keyframes nbHotPulse{0%,100%{box-shadow:0 0 0 4px rgba(132,204,22,.22)}50%{box-shadow:0 0 0 10px rgba(132,204,22,.45)}}"}</style>}
     {look0 && <ClientPreview x={look0} onClose={() => setLook(null)}/>}
-    <button className="row" style={{background:"none", border:0, padding:0, color:"inherit", textAlign:"left", cursor:"pointer"}} onClick={() => setOpen(!open)}>
+    {hot ? <button onClick={() => setOpen(!open)} style={{display:"flex", alignItems:"center", gap:10, width:"100%", padding:"12px 14px", borderRadius:14, border:0, background:"#A3E635", color:"#1a2e05", textAlign:"left", cursor:"pointer"}}>
+        <span style={{fontSize:26, lineHeight:1}}>🔥</span>
+        <span style={{flex:1, minWidth:0, display:"grid", gap:2}}>
+          <b style={{fontSize:17}}>{T("Есть подходящие новостройки")}: {total}</b>
+          <small style={{fontWeight:700}}>{zhk} {T("ЖК")} · {T("предложите клиенту")}</small></span>
+        <b style={{fontSize:18}}>{open ? "▴" : "▾"}</b></button>
+      : <button className="row" style={{background:"none", border:0, padding:0, color:"inherit", textAlign:"left", cursor:"pointer"}} onClick={() => setOpen(!open)}>
       <b>🏗 {T("Новостройки под клиента")}: {busy === "search" ? "…" : total ? `${total} ${T("вариантов в")} ${zhk} ${T("ЖК")}` : T("нет вариантов")}</b><i>{open ? "▴" : "▾"}</i>
-    </button>
+    </button>}
     <small className="muted">{tsum ? `${T("Условия клиента")}: ${tsum}` : T("В карточке нет условий оплаты — укажите первый взнос, платёж в месяц или бюджет")}</small>
     {terms?.renovation && !bare && <small style={{color:"#B45309"}}>🛠 {T("Клиент хочет с ремонтом — показаны только ЖК с ремонтом (Одеські Традиції).")}</small>}
     {open && form && <>
