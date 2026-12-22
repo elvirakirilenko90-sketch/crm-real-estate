@@ -1922,13 +1922,15 @@ const MATCH_SOURCES = ["OLX","DIM.RIA Украина","RIELTOR.UA"];
 const CHECK_LABELS = {actual:"Актуально", not_actual:"Не актуально", no_answer:"Не дозвонился"};
 // тип объекта для строгого фильтра (22.12): клиенту «дом» — только дома, «квартира» — только квартиры
 const MATCH_KINDS = ["Квартира","Дом","Участок","Коммерция"];
-const matchKindOf = p => { const t = [p.property_type, p.type, p.title, p.category].filter(Boolean).join(" ").toLowerCase();
-  if(/таунхаус|дуплекс|котедж|коттедж|будин|\bдом\b|\bдома\b|дача|дачу/.test(t)) return "Дом";
-  if(/участ|ділян|земл|сот(ок|ки)/.test(t)) return "Участок";
-  if(/коммерц|комерц|офис|офіс|магазин|склад|помещен|приміщ|фасад/.test(t)) return "Коммерция";
-  if(/кварт|кімн|комн|студи|смарт|гостин|^\d\s*-?\s*(к|кімн|комн)/.test(t) || Number(p.rooms) > 0) return "Квартира";
+const matchKindOf = p => { const t = " " + [p.property_type, p.type, p.title, p.category].filter(Boolean).join(" ").toLowerCase().replace(/[^a-zа-яіїєґё0-9]+/g, " ") + " ";
+  // границы слов вручную: \b в JS не работает с кириллицей
+  if(/ (таунхаус\S*|дуплекс\S*|котедж\S*|коттедж\S*|будин\S*|будино\S*|дом|дома|дому|домик\S*|дача|дачу|дачі|дачи|особняк\S*) /.test(t)) return "Дом";
+  if(/ (участ\S*|ділян\S*|земл\S*|соток|сотки) /.test(t)) return "Участок";
+  if(/ (коммерц\S*|комерц\S*|офис\S*|офіс\S*|магазин\S*|склад\S*|помещен\S*|приміщ\S*|фасад\S*) /.test(t)) return "Коммерция";
+  if(/ (кварт\S*|\S*кімн\S*|\S*комн\S*|студи\S*|смарт\S*|гостин\S*|[1-5] ?к|[1-5]к\S*) /.test(t) || Number(p.rooms) > 0) return "Квартира";
   return null; };
-const matchKindOk = (p, kind) => !kind || matchKindOf(p) === kind;
+// строго: явно другой тип не показываем; тип не указан — оставляем (площадка уже искала по нужному типу)
+const matchKindOk = (p, kind) => { if(!kind) return true; const k = matchKindOf(p); return !k || k === kind; };
 const matchRooms = p => { const m = String(p.type || p.property_type || "").match(/^(\d)/); return m ? Number(m[1]) : (Number(p.rooms) || 0); };
 const matchMoney = n => n ? `$${Math.round(Number(n)).toLocaleString("ru-RU")}` : "цена по запросу";
 
@@ -3484,6 +3486,7 @@ function LeadPeek({x, lang="ru", om, onClose, onOpenFull, onCall, onTask, onStag
     setBudText(amMoney(n, bud.c)); setBud(null); onBudgetSaved && onBudgetSaved(); };
   useEffect(() => { let off = false; supabase.from("lead_history").select("kind,text,created_at,author_name").eq("lead_id", Number(x.l.id)).order("created_at",{ascending:false}).limit(5).then(({data}) => { if(!off) setHist(data||[]); }); return () => { off = true; }; }, [x.l.id]);
   const fresh = (om?.rows||[]).filter(r => String(r.lead_id)===String(x.l.id) && OM_OPEN.includes(r.status));
+  const [showNew,setShowNew] = useState(true); const [newBusy,setNewBusy] = useState(null); // новые варианты сразу раскрыты
   const box = (bg, ink) => ({padding:"10px 12px", borderRadius:14, background:bg, color:ink});
   return <div className="lhPeekWrap" onClick={onClose} style={{position:"fixed", inset:0, zIndex:2400, background:"rgba(0,0,0,.45)", display:"flex", justifyContent:"flex-end", alignItems:"stretch"}}>
     <style>{`@media (max-width:759px){.lhPeek{width:100%!important;height:88vh!important;margin-top:auto;border-radius:22px 22px 0 0!important}.lhPeekWrap{align-items:flex-end!important}}`}</style>
@@ -3518,7 +3521,26 @@ function LeadPeek({x, lang="ru", om, onClose, onOpenFull, onCall, onTask, onStag
         {x.l.notes && <p className="lhSub" style={{margin:"6px 0 0", fontSize:13, whiteSpace:"pre-line", maxHeight:120, overflow:"auto"}}>{String(x.l.notes).replace(/^Ответственный менеджер:.*\n?/,"")}</p>}</div>
       <div><b className="lhSub" style={{fontSize:13}}>{T("Последние коммуникации")}</b>
         {hist == null ? <p className="muted">…</p> : hist.length ? hist.map((h,i) => <p key={i} style={{margin:"6px 0 0", fontSize:14}}>{lhDate(h.created_at, lang)} · {h.text}</p>) : <p className="muted" style={{margin:"6px 0 0"}}>{T("Записей пока нет")}</p>}</div>
-      {fresh.length>0 && <McBtn tone="lime" onClick={()=>onOpenFull("automatch")}>✨ {T("Новые подходящие объекты")}: {fresh.length}</McBtn>}
+      {fresh.length>0 && <McBtn tone="lime" onClick={()=>setShowNew(v => !v)}>✨ {T("Новые подходящие объекты")}: {fresh.length} {showNew ? "▴" : "▾"}</McBtn>}
+      {/* 22.12: по нажатию — сами варианты (фото, цена, что совпало) и действия, а не карточка клиента */}
+      {showNew && fresh.map(r => { const sn = r.snapshot || {}; const busy = newBusy === r.id;
+        const act = async (a, why) => { setNewBusy(r.id); try{ await om.act(r.id, a, why); } finally { setNewBusy(null); } };
+        return <div key={r.id} style={{borderRadius:16, border:`2px solid ${MC.lime.c}`, background:MC.lime.bg, color:MC.lime.ink, padding:10, display:"grid", gap:8}}>
+          <div style={{display:"flex", gap:10, alignItems:"center"}}>
+            {sn.photo ? <img src={sn.photo} alt="" loading="lazy" style={{width:84, height:84, objectFit:"cover", borderRadius:12, flex:"0 0 auto"}}/> : <span style={{width:84, height:84, borderRadius:12, display:"grid", placeItems:"center", background:"rgba(0,0,0,.06)", fontSize:30, flex:"0 0 auto"}}>🏠</span>}
+            <span style={{minWidth:0, display:"grid", gap:3}}>
+              <b style={{fontSize:20}}>{amMoney(r.price, r.currency)}</b>
+              <b style={{fontSize:14, lineHeight:1.25}}>{sn.title || T("Объект")}</b>
+              <small style={{fontWeight:600}}>{[sn.district, sn.rooms && `${sn.rooms} ${T("комн.")}`, sn.area && `${sn.area} м²`, sn.floor && `${sn.floor}${sn.total_floors ? "/" + sn.total_floors : ""} ${T("эт.")}`].filter(Boolean).join(" · ")}</small>
+              <small style={{fontWeight:800}}>{r.in_extension ? `⚠ +${amMoney(r.over_budget_by)} ${T("к бюджету")}` : `✓ ${T("в бюджете")}`}{r.kind === "change" && r.change_note ? ` · ↻ ${r.change_note}` : ""}</small>
+            </span></div>
+          <div className="chips" style={{flexWrap:"wrap"}}>{(r.matched || []).map(m => <span key={m} className="chip" style={{background:"#fff", color:MC.green.ink, fontWeight:700}}>✓ {T(m)}</span>)}</div>
+          <div style={{display:"grid", gridTemplateColumns:"repeat(2, minmax(0,1fr))", gap:6}}>
+            <McBtn tone="indigo" disabled={busy} onClick={()=>act("offer")}>📨 {T("Предложить клиенту")}</McBtn>
+            <McBtn tone="purple" disabled={busy} onClick={()=>act("add")}>＋ {T("В подборку")}</McBtn>
+            <McBtn tone="gray" disabled={busy} onClick={()=>{ const why = window.prompt(T("Почему не подходит? (обязательно)")); if(why && why.trim()) act("reject", why.trim()); }}>✗ {T("Не подходит")}</McBtn>
+            <McBtn tone="plain" disabled={busy} onClick={async()=>{ if(r.status !== "viewed") await om.act(r.id, "viewed"); onOpenFull("automatch"); }}>🏠 {T("Подробнее")}</McBtn>
+          </div></div>; })}
       <McBtn tone="plain" onClick={()=>onOpenFull("automatch")}>{T("Открыть автоподбор")}{x.objects?` (${x.objects})`:""}</McBtn>
       <McBtn tone="dark" style={{minHeight:52, background:"#F5C518", color:"#0b0b0c", borderColor:"#F5C518"}} onClick={()=>onOpenFull()}>{T("Открыть полную карточку")}</McBtn>
     </aside>
