@@ -3693,9 +3693,9 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
   const autoRef = useRef({refresh:false, ana:false}); const [autoBusy,setAutoBusy] = useState("");
   useEffect(() => {
     if(!loaded || !m || !mk || mk.show_secondary === false || busy) return;
-    if(m.status === "awaiting_params" && !autoRef.current.refresh){ autoRef.current.refresh = true; setAutoBusy("params");
+    if(["awaiting_params","none"].includes(m.status) && !autoRef.current.refresh){ // параметры из заметки → пересчёт при открытии карточки autoRef.current.refresh = true; setAutoBusy("params");
       (async () => { try{ await supabase.rpc("lead_match_refresh",{p_lead:leadId, p_rates:await amRates()}); await load(); } finally { setAutoBusy(""); } })(); return; }
-    if(m.status !== "awaiting_params" && prof?.city && prof?.budget && !autoRef.current.ana && m.analytics_offer_status !== "done" && !results.some(r => r.source === "analytics")){
+    if(m.status !== "awaiting_params" && prof?.city && !autoRef.current.ana && m.analytics_offer_status !== "done" && !results.some(r => r.source === "analytics")){
       autoRef.current.ana = true; setAutoBusy("ana");
       (async () => { try{ await amAutoAnalytics(leadId, prof, m, results); await load(); } catch(e){ console.warn("auto analytics", e); } finally { setAutoBusy(""); } })(); }
   }, [loaded, m, mk, prof, results, busy, leadId, load]);
