@@ -424,7 +424,7 @@ Object.assign(uiCalendar.uk, {"мес":"міс", "ПВ":"ПВ", "ПВ мин.":"
   "Показывать в автоподборе":"Показувати в автопідборі", "Новостройки":"Новобудови", "авто":"авто",
   "Клиент хочет рассрочку с первым взносом — вторичка выключена автоматически. Поставьте галочку, если всё же нужно показать.":"Клієнт хоче розстрочку з першим внеском — вторинку вимкнено автоматично. Поставте галочку, якщо все ж треба показати.",
   "Вторичка выключена — варианты из базы CRM, площадок и уведомления о новых объектах не показываются.":"Вторинку вимкнено — варіанти з бази CRM, майданчиків і сповіщення про нові об'єкти не показуються.",
-  "Новостройки выключены для этого клиента.":"Новобудови вимкнено для цього клієнта.", "Вторичка не подбирается":"Вторинка не підбирається", "Вторичка для клиента":"Вторинка для клієнта", "ищу…":"шукаю…", "Вторичка выключена для этого клиента (галочка «Вторинка» в автоподборе).":"Вторинку вимкнено для цього клієнта (галочка «Вторинка» в автопідборі).", "фильтры взяты из карточки клиента — поменяйте любой, варианты обновятся сами":"фільтри взяті з картки клієнта — змініть будь-який, варіанти оновляться самі", "Тип":"Тип", "Любой":"Будь-який", "Квартира":"Квартира", "Дом":"Будинок", "Участок":"Ділянка", "Коммерция":"Комерція", "Подходящая вторичка":"Відповідна вторинка", "в подборке":"у добірці", "проверьте и отправьте клиенту":"перевірте й надішліть клієнту", "отметьте варианты для клиента":"позначте варіанти для клієнта", "в бюджете":"у бюджеті", "к бюджету":"до бюджету", "Совпадает":"Збігається", "Отклонение":"Відхилення", "Проверить":"Перевірити", "Предложено":"Запропоновано", "Отклонено":"Відхилено", "Беру условия из заметки клиента…":"Беру умови з нотатки клієнта…", "Ищу варианты вторички на площадках под клиента…":"Шукаю варіанти вторинки на майданчиках під клієнта…", "Где работает агентство?":"Де працює агенція?", "Вторичка будет подбираться только в этом городе и области: база CRM, новые объекты и поиск на площадках. Новостройки — без изменений.":"Вторинка підбиратиметься лише в цьому місті й області: база CRM, нові об'єкти та пошук на майданчиках. Новобудови — без змін.", "Например: Одесса":"Наприклад: Одеса", "Область":"Область", "Только город":"Лише місто", "Ещё города (через запятую, необязательно)":"Ще міста (через кому, необов'язково)", "Черноморск, Южный":"Чорноморськ, Южне", "Подтверждено":"Підтверджено", "Изменить может только администратор агентства.":"Змінити може лише адміністратор агенції.", "Укажите город или область":"Вкажіть місто або область", "заполните":"заповніть", "Заполнить параметры":"Заповнити параметри", "Есть подходящие новостройки":"Є відповідні новобудови", "предложите клиенту":"запропонуйте клієнту",
+  "Новостройки выключены для этого клиента.":"Новобудови вимкнено для цього клієнта.", "Вторичка не подбирается":"Вторинка не підбирається", "Редактировать текст и фото":"Редагувати текст і фото", "Фото для клиента":"Фото для клієнта", "из":"з", "Вернуть все фото":"Повернути всі фото", "Нажмите на фото, чтобы убрать его из презентации. Первое оставленное фото — главное.":"Натисніть на фото, щоб прибрати його з презентації. Перше залишене фото — головне.", "Вернуть фото":"Повернути фото", "Убрать фото":"Прибрати фото", "Все фото убраны — объект будет без фото.":"Усі фото прибрано — об'єкт буде без фото.", "Вторичка для клиента":"Вторинка для клієнта", "ищу…":"шукаю…", "Вторичка выключена для этого клиента (галочка «Вторинка» в автоподборе).":"Вторинку вимкнено для цього клієнта (галочка «Вторинка» в автопідборі).", "фильтры взяты из карточки клиента — поменяйте любой, варианты обновятся сами":"фільтри взяті з картки клієнта — змініть будь-який, варіанти оновляться самі", "Тип":"Тип", "Любой":"Будь-який", "Квартира":"Квартира", "Дом":"Будинок", "Участок":"Ділянка", "Коммерция":"Комерція", "Подходящая вторичка":"Відповідна вторинка", "в подборке":"у добірці", "проверьте и отправьте клиенту":"перевірте й надішліть клієнту", "отметьте варианты для клиента":"позначте варіанти для клієнта", "в бюджете":"у бюджеті", "к бюджету":"до бюджету", "Совпадает":"Збігається", "Отклонение":"Відхилення", "Проверить":"Перевірити", "Предложено":"Запропоновано", "Отклонено":"Відхилено", "Беру условия из заметки клиента…":"Беру умови з нотатки клієнта…", "Ищу варианты вторички на площадках под клиента…":"Шукаю варіанти вторинки на майданчиках під клієнта…", "Где работает агентство?":"Де працює агенція?", "Вторичка будет подбираться только в этом городе и области: база CRM, новые объекты и поиск на площадках. Новостройки — без изменений.":"Вторинка підбиратиметься лише в цьому місті й області: база CRM, нові об'єкти та пошук на майданчиках. Новобудови — без змін.", "Например: Одесса":"Наприклад: Одеса", "Область":"Область", "Только город":"Лише місто", "Ещё города (через запятую, необязательно)":"Ще міста (через кому, необов'язково)", "Черноморск, Южный":"Чорноморськ, Южне", "Подтверждено":"Підтверджено", "Изменить может только администратор агентства.":"Змінити може лише адміністратор агенції.", "Укажите город или область":"Вкажіть місто або область", "заполните":"заповніть", "Заполнить параметры":"Заповнити параметри", "Есть подходящие новостройки":"Є відповідні новобудови", "предложите клиенту":"запропонуйте клієнту",
   "Новостройки под клиента":"Новобудови під клієнта", "вариантов в":"варіантів у", "нет вариантов":"немає варіантів", "Условия клиента":"Умови клієнта",
   "В карточке нет условий оплаты — укажите первый взнос, платёж в месяц или бюджет":"У картці немає умов оплати — вкажіть перший внесок, платіж на місяць або бюджет",
   "Первый взнос, $":"Перший внесок, $", "Платёж в месяц до, $":"Платіж на місяць до, $", "Подобрать по этим условиям":"Підібрати за цими умовами",
@@ -2025,7 +2025,9 @@ function PresentationComposer({lead, leadDbId, items, currentProfile, agencyName
   // текст объявления можно поправить только для этой подборки (карточка объекта и объявление не меняются)
   const [list,setList] = useState(() => items.map((it,i) => { const pp = it.own && it.property_id ? properties.find(p => String(p.id) === String(it.property_id)) : null;
     const desc = pubClean(it.description || it.extra || (pp ? (lang === "uk" && pp.description_uk ? pp.description_uk : pp.description) : "") || "");
-    return {...it, _k:i, comment:it.comment || "", editTitle:pubClean(it.title || pp?.title || ""), editDesc:desc, _origTitle:pubClean(it.title || pp?.title || ""), _origDesc:desc, _edit:false,
+    // 22.12: фото объекта — менеджер может убрать неподходящие (только в этой презентации)
+    const ph = it.own && pp ? (pp.media || []).filter(m => m?.url && !/вид|video/i.test(m.kind || "")).map(m => m.url) : [...new Set([...(it.photo_urls || []), it.main_photo_url].filter(Boolean))];
+    return {...it, _k:i, _photos:ph.slice(0, 30), _off:[], comment:it.comment || "", editTitle:pubClean(it.title || pp?.title || ""), editDesc:desc, _origTitle:pubClean(it.title || pp?.title || ""), _origDesc:desc, _edit:false,
       // только для команды: телефон продавца/риэлтора и заметка — пишутся в историю клиента, клиенту не уходят
       _phone: it.own ? "" : (amNormPhone(it.contact_phone) || amContactPhone(it)), _contact: it.own ? "" : (it.contact_name || ""), _note:""}; }));
   const [preview,setPreview] = useState(false);
@@ -2034,12 +2036,14 @@ function PresentationComposer({lead, leadDbId, items, currentProfile, agencyName
   const [general,setGeneral] = useState(""); const [hideAddr,setHideAddr] = useState(false); const [showName,setShowName] = useState(true);
   const [busy,setBusy] = useState(""); const [done,setDone] = useState(null); const idem = useRef(null);
   const move = (i,d) => setList(l => { const a = [...l], j = i + d; if(j < 0 || j >= a.length) return l; [a[i],a[j]] = [a[j],a[i]]; return a; });
-  const edits = it => ({...(it.editTitle.trim() && it.editTitle !== it._origTitle ? {title:it.editTitle.trim()} : {}), ...(it.editDesc !== it._origDesc ? {description:it.editDesc} : {})});
+  const kept = it => (it._photos || []).filter(u => !(it._off || []).includes(u));
+  const togglePhoto = (k, url) => setList(l => l.map(x => x._k !== k ? x : {...x, _off:(x._off || []).includes(url) ? x._off.filter(u => u !== url) : [...(x._off || []), url]}));
+  const edits = it => ({...(it.editTitle.trim() && it.editTitle !== it._origTitle ? {title:it.editTitle.trim()} : {}), ...(it.editDesc !== it._origDesc ? {description:it.editDesc} : {}), ...(it.own && (it._off || []).length ? {photos:kept(it)} : {})});
   const internal = it => ({name:it._contact || null, phone:it._phone || null, note:it._note || null, source_name:it.own ? null : (amSourceName(it) || null)});
   const toItem = it => it.own && it.property_id ? {source:"crm", property_id:it.property_id, manager_comment:it.comment, data:edits(it), internal:internal(it)}
     : {source:"analytics", dedupe_key: it.source_url ? `url:${String(it.source_url).toLowerCase().replace(/[?#].*$/,"")}` : `nb:${it.nb_unit_id ? it.nb_unit_id + ":" : ""}${it.title}:${it.rooms}:${it.area}:${it.floor}:${it.price}`, manager_comment:it.comment, check_status:"ok", checked_at:new Date().toISOString(),
        data:{title:it.editTitle.trim() || it.title, price:it.price, currency:it.currency||"USD", city:it.city, district:it.nb?null:it.district, complex_name:it.nb?it.title:it.complex_name, area:it.area, rooms:it.rooms, floor:it.floor, total_floors:it.total_floors,
-         description:it.editDesc, photos:(it.photo_urls||[it.main_photo_url]).filter(Boolean).slice(0,12), link:it.source_url,
+         description:it.editDesc, photos:(it._photos?.length ? kept(it) : (it.photo_urls||[it.main_photo_url]).filter(Boolean)).slice(0,12), link:it.source_url,
          ...(it.layout ? {layout:it.layout} : {}), ...(it.payment ? {payment:it.payment} : {}), ...(it.flat_plan ? {flat_plan:it.flat_plan} : {}), ...(Array.isArray(it.advantages) && it.advantages.length ? {advantages:it.advantages} : {}), ...(it.condition ? {condition:it.condition} : {}), ...(it.property_type ? {property_type:it.property_type} : {})}, internal:internal(it)};
   const create = async () => {
     if(busy || !list.length) return; setBusy("create");
@@ -2081,7 +2085,7 @@ function PresentationComposer({lead, leadDbId, items, currentProfile, agencyName
       <label className="muted" style={{display:"grid", gap:4, marginTop:8}}>{T("Общий комментарий для клиента")}<textarea className="input" rows={2} value={general} onChange={e=>setGeneral(e.target.value)} placeholder={T("Например: подобрала варианты у моря в вашем бюджете")}/></label>
       <div style={{display:"grid", gridTemplateColumns:"minmax(0,1fr)", gap:8, margin:"12px 0"}}>{list.map((it,i) => <div key={it._k} style={{display:"grid", gridTemplateColumns:"minmax(0,1fr)", gap:8, padding:10, borderRadius:16, background:"#18181b", border:"1px solid #3f3f46", minWidth:0}}>
         <div style={{display:"flex", gap:10, alignItems:"center"}}>
-          {(it.main_photo_url || (it.photo_urls||[])[0]) ? <img src={it.main_photo_url || it.photo_urls[0]} alt="" style={{width:64, height:52, borderRadius:10, objectFit:"cover", flex:"0 0 auto"}}/> : <span style={{width:64, height:52, borderRadius:10, background:"#3f3f46", display:"grid", placeItems:"center", flex:"0 0 auto"}}>🏠</span>}
+          {(kept(it)[0] || it.main_photo_url || (it.photo_urls||[])[0]) ? <img src={kept(it)[0] || it.main_photo_url || it.photo_urls[0]} alt="" style={{width:64, height:52, borderRadius:10, objectFit:"cover", flex:"0 0 auto"}}/> : <span style={{width:64, height:52, borderRadius:10, background:"#3f3f46", display:"grid", placeItems:"center", flex:"0 0 auto"}}>🏠</span>}
           <span style={{flex:1, minWidth:0, color:"#f4f4f5"}}><b style={{display:"block", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{i+1}. {it.title || T("Объект")}</b>
             <span style={{fontSize:13, color:"#d4d4d8"}}>{[matchMoney(it.price), it.rooms && `${it.rooms} ${T("комн.")}`, it.area && `${Math.round(it.area)} м²`, it.district].filter(Boolean).join(" · ")}</span></span>
         </div>
@@ -2091,14 +2095,29 @@ function PresentationComposer({lead, leadDbId, items, currentProfile, agencyName
           <button type="button" className="lhIcon" style={{color:"#f4f4f5", width:40, height:40}} aria-label="↓" onClick={()=>move(i,1)}>↓</button>
           <button type="button" className="lhIcon" style={{color:"#fca5a5", width:40, height:40}} aria-label={T("Убрать")} onClick={()=>setList(l=>l.filter(x=>x._k!==it._k))}>×</button>
         </div>
-        <McBtn tone={it._edit ? "dark" : "plain"} style={{minHeight:40}} onClick={()=>upd(it._k, {_edit:!it._edit})}>✎ {it._edit ? T("Скрыть редактирование") : T("Редактировать текст объявления")}{(it.editTitle !== it._origTitle || it.editDesc !== it._origDesc) ? " •" : ""}</McBtn>
+        <McBtn tone={it._edit ? "dark" : "plain"} style={{minHeight:40}} onClick={()=>upd(it._k, {_edit:!it._edit})}>✎ {it._edit ? T("Скрыть редактирование") : T("Редактировать текст и фото")}{(it.editTitle !== it._origTitle || it.editDesc !== it._origDesc || (it._off || []).length) ? " •" : ""}</McBtn>
         {it._edit && <div style={{display:"grid", gap:6, padding:10, borderRadius:12, border:"1.5px solid #F5C518"}}>
           <label style={{display:"grid", gap:4, fontSize:13, color:"#d4d4d8"}}>{T("Заголовок для клиента")}<input className="input" value={it.editTitle} onChange={e=>upd(it._k, {editTitle:e.target.value})}/></label>
           <label style={{display:"grid", gap:4, fontSize:13, color:"#d4d4d8"}}>{T("Описание для клиента")}<textarea className="input" rows={6} value={it.editDesc} onChange={e=>upd(it._k, {editDesc:e.target.value})} placeholder={T("Опишите объект для клиента")}/></label>
           <div style={{display:"flex", gap:8, alignItems:"center", flexWrap:"wrap"}}>
             <small style={{flex:"1 1 220px", color:"#a1a1aa"}}>{T("Меняется только текст в этой презентации. Ссылки, телефоны и названия площадок убираются автоматически.")}</small>
             <button type="button" style={{background:"none", border:0, color:"#F5C518", fontWeight:800, cursor:"pointer"}} onClick={()=>upd(it._k, {editTitle:it._origTitle, editDesc:it._origDesc})}>↺ {T("Вернуть исходный текст")}</button>
-          </div></div>}
+          </div>
+          {(it._photos || []).length > 0 && <div style={{display:"grid", gap:6}}>
+            <div style={{display:"flex", gap:8, alignItems:"center", flexWrap:"wrap"}}>
+              <b style={{flex:1, fontSize:13, color:"#f4f4f5"}}>📷 {T("Фото для клиента")}: {kept(it).length} {T("из")} {it._photos.length}</b>
+              {(it._off || []).length > 0 && <button type="button" style={{background:"none", border:0, color:"#F5C518", fontWeight:800, cursor:"pointer"}} onClick={()=>upd(it._k, {_off:[]})}>↺ {T("Вернуть все фото")}</button>}</div>
+            <small style={{color:"#a1a1aa"}}>{T("Нажмите на фото, чтобы убрать его из презентации. Первое оставленное фото — главное.")}</small>
+            <div style={{display:"grid", gridTemplateColumns:"repeat(auto-fill, minmax(84px, 1fr))", gap:6}}>
+              {it._photos.map(u => { const off = (it._off || []).includes(u); return <button key={u} type="button" onClick={()=>togglePhoto(it._k, u)} aria-label={off ? T("Вернуть фото") : T("Убрать фото")}
+                style={{position:"relative", padding:0, border:`2px solid ${off ? "#ef4444" : "#16a34a"}`, borderRadius:10, overflow:"hidden", background:"#27272a", cursor:"pointer", aspectRatio:"4 / 3"}}>
+                <img src={u} alt="" loading="lazy" style={{width:"100%", height:"100%", objectFit:"cover", display:"block", opacity:off ? .3 : 1, filter:off ? "grayscale(1)" : "none"}}/>
+                <span style={{position:"absolute", top:4, right:4, width:24, height:24, borderRadius:12, display:"grid", placeItems:"center", fontWeight:900, fontSize:14, background:off ? "#ef4444" : "rgba(0,0,0,.6)", color:"#fff"}}>{off ? "↺" : "×"}</span>
+              </button>; })}
+            </div>
+            {kept(it).length === 0 && <small style={{color:"#fca5a5", fontWeight:700}}>{T("Все фото убраны — объект будет без фото.")}</small>}
+          </div>}
+          </div>}
         <input className="input" value={it.comment} onChange={e=>setList(l=>l.map(x=>x._k===it._k?{...x, comment:e.target.value}:x))} placeholder={T("Комментарий к объекту для клиента (необязательно)")}/>
         <div style={{display:"grid", gap:6, padding:10, borderRadius:12, border:"1.5px dashed #0D9488", background:"rgba(13,148,136,.08)"}}>
           <span style={{fontSize:12, fontWeight:800, color:"#5eead4"}}>🔒 {T("Только для вас — сохранится в истории клиента, клиент не увидит")}</span>
@@ -2235,6 +2254,10 @@ function ClientMatch({lead, properties=[], currentProfile, agencyName, lang, onC
     }
     if(!off) setReady(true); })(); return () => { off = true; }; }, [leadDbId]);
   const setF = fn => v => { dirty.current = true; fn(v); };
+  // 22.12: галочка «Вторинка» в автоподборе — блок сразу прячется или снова ищет
+  useEffect(() => { if(!inline) return; const h = e => { if(String(e.detail?.leadId) !== String(leadDbId)) return; const off = e.detail?.show_secondary === false;
+      setSecOff(off); if(off){ setMarket(null); setPicked(prev => Object.fromEntries(Object.entries(prev).filter(([k]) => !k.startsWith("o:") && !k.startsWith("m:")))); } };
+    window.addEventListener("crm-market-prefs", h); return () => window.removeEventListener("crm-market-prefs", h); }, [inline, leadDbId]);
   const b = Number(String(budget).replace(/[^\d]/g,"")) || 0;
   const r = Number(rooms) || 0;
   const d = district.trim().toLowerCase();
@@ -2876,7 +2899,9 @@ function ObjectMatchList({om, isAdmin, lang="ru", properties=[], onOpenLead, onO
 // Раздел в карточке клиента: «Новые подходящие объекты» + полная история
 function LeadObjectMatches({leadId, om, lang="ru", properties=[], onOpenLead, onOpenProperty}){
   const [rows,setRows] = useState([]); const [log,setLog] = useState([]); const [all,setAll] = useState(false);
-  const tick = om ? om.rows.filter(r => String(r.lead_id) === String(leadId)).map(r => r.id + r.status).join(",") : "";
+  const [bump,setBump] = useState(0);
+  useEffect(() => { const h = e => { if(String(e.detail?.leadId) === String(leadId)) setBump(x => x + 1); }; window.addEventListener("crm-market-prefs", h); return () => window.removeEventListener("crm-market-prefs", h); }, [leadId]);
+  const tick = (om ? om.rows.filter(r => String(r.lead_id) === String(leadId)).map(r => r.id + r.status).join(",") : "") + ":" + bump;
   useEffect(() => { if(!leadId) return;
     Promise.all([supabase.from("lead_object_matches").select("*").eq("lead_id", leadId).order("created_at",{ascending:false}).limit(100),
       supabase.from("lead_object_match_log").select("*").eq("lead_id", leadId).order("created_at",{ascending:false}).limit(200)])
@@ -3864,7 +3889,8 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
     const nb = key === "nb" ? val : mk?.show_newbuild !== false, sec = key === "sec" ? val : mk?.show_secondary !== false;
     setMk(x => ({...(x || {}), show_newbuild:nb, show_secondary:sec})); setBusy("market");
     const {data, error} = await supabase.rpc("lead_market_prefs_set",{p_lead:leadId, p_newbuild:nb ? null : false, p_secondary:sec === !mk?.auto_block ? null : sec});
-    if(error) alert(error.message); else setMk(data); await load(); setBusy("");
+    if(error) alert(error.message); else { setMk(data); try{ window.dispatchEvent(new CustomEvent("crm-market-prefs", {detail:{leadId:String(leadId), ...data}})); }catch{} }
+    await load(); setBusy("");
   };
   const toggleSel = async (s) => { await supabase.from("client_selections").update({status:s.status==="disabled"?"published":"disabled", updated_at:new Date().toISOString()}).eq("id", s.id); await load(); };
 
@@ -4029,7 +4055,7 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
       </div>; })()}
     {m && mk?.show_secondary !== false && <div className="row" style={{gap:6}}><select className="input" value={manualId} onChange={e=>setManualId(e.target.value)}><option value="">{tr(lang,"+ Добавить объект из базы вручную")}</option>{properties.filter(p=>isDbLeadId(p.id)).map(p=><option key={p.id} value={p.id}>{p.title} · {amMoney(p.price,p.currency||"USD")}</option>)}</select>{manualId&&<Button variant="soft" onClick={addManual}>{tr(lang,"Добавить")}</Button>}</div>}
 
-    {m && selectedCount>0 && <div id={`am-sel-${leadId}`} className="card" style={{padding:10, display:"grid", gap:6}}>
+    {m && mk?.show_secondary !== false && selectedCount>0 && <div id={`am-sel-${leadId}`} className="card" style={{padding:10, display:"grid", gap:6}}>
       <b>{tr(lang,"Подборка для клиента")} · {tr(lang,"выбрано")} {selectedCount}</b>
       <input className="input" value={selForm.title} onChange={e=>setSelForm({...selForm,title:e.target.value})} placeholder={tr(lang,"Название подборки")}/>
       <textarea className="input" value={selForm.comment} onChange={e=>setSelForm({...selForm,comment:e.target.value})} placeholder={tr(lang,"Общий комментарий для клиента")}/>
