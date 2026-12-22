@@ -3768,7 +3768,7 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
   const [autoBusy,setAutoBusy] = useState("");
   useEffect(() => {
     if(!loaded || !m || !mk || mk.show_secondary === false || busy) return;
-    if(!autoRef.current.refresh){ // 22.12: при каждом открытии карточки (раз за сессию) — параметры из заметки, пересчёт, перепроверка «новых объектов» по бюджету autoRef.current.refresh = true; setAutoBusy("params");
+    if(!autoRef.current.refresh){ autoRef.current.refresh = true; setAutoBusy("params"); // 22.12: раз за сессию при открытии карточки — параметры из заметки, пересчёт, перепроверка «новых объектов» по бюджету
       (async () => { try{ await supabase.rpc("lead_match_refresh",{p_lead:leadId, p_rates:await amRates()}); await load(); } finally { setAutoBusy(""); } })(); return; }
     if(m.status !== "awaiting_params" && prof?.city && !autoRef.current.ana && m.analytics_offer_status !== "done" && !results.some(r => r.source === "analytics")){
       autoRef.current.ana = true; setAutoBusy("ana");
