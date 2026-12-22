@@ -327,7 +327,7 @@ export default function AssistantPage({currentProfile, lang = "ru", onOpenLead})
   const lastAi = msgs.map(m => m.role).lastIndexOf("assistant");
   const chips = crm ? [T("Что у меня сегодня?"), `${T("Новый клиент")}: `, `${T("Подбор новостроек")} для `, `${T("Сводка по клиенту")} `]
     : [lang === "uk" ? "Напиши оголошення про продаж квартири" : "Напиши объявление о продаже квартиры", lang === "uk" ? "Порахуй розстрочку" : "Посчитай рассрочку", lang === "uk" ? "Переклади на англійську" : "Переведи на английский", lang === "uk" ? "Як відповісти клієнту на заперечення" : "Как ответить клиенту на возражение"];
-  return <div style={{display:"grid", gridTemplateRows:"auto 1fr auto", minHeight:"calc(100vh - 210px)", gap:0, maxWidth:820, margin:"0 auto", position:"relative"}}>
+  return <div style={{display:"grid", gridTemplateRows:"auto 1fr auto", gridTemplateColumns:"minmax(0, 1fr)", minHeight:"calc(100vh - 210px)", gap:0, maxWidth:820, margin:"0 auto", position:"relative"}}>
     <div style={{display:"grid", gap:8, padding:"6px 2px 10px", borderBottom:`1px solid ${LINE}`}}>
       <div style={{display:"flex", alignItems:"center", gap:8}}>
         <button aria-label={T("Чаты")} title={T("Чаты")} style={{...btn(false), width:44, padding:0}} onClick={() => { setDrawer(true); loadChats(); }}>☰</button>
