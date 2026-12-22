@@ -132,7 +132,7 @@ function drawFrame(g, W, H, video, small, clip, t, st){
   // заголовок по смыслу ролика
   const showHook = clip.hook && (st.hookAll || t - clip.t0 < 5);
   if(showHook){
-    g.font = `900 ${Math.round(62 * k)}px Montserrat, Arial, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.font = `900 ${Math.round(62 * k)}px Montserrat, Arial, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
     const text = `${clip.hook}${clip.emoji ? " " + clip.emoji : ""}`;
     const lines = wrap(g, text, W * 0.84).slice(0, 3); const lh = 78 * k; const y0 = H * 0.115;
     const bw = Math.min(W * 0.92, Math.max(...lines.map(l => g.measureText(l).width)) + 60 * k); const bh = lines.length * lh + 34 * k;
@@ -142,7 +142,7 @@ function drawFrame(g, W, H, video, small, clip, t, st){
   // субтитры: текущая группа, звучащее слово — жёлтым, ключевые слова — зелёным
   const grp = clip.groups.find(x => t >= x.s - 0.05 && t <= x.e + 0.1);
   if(grp){
-    const fs = Math.round(70 * k); g.font = `900 ${fs}px Montserrat, Arial, sans-serif`; g.textAlign = "left"; g.textBaseline = "middle";
+    const fs = Math.round(70 * k); g.font = `900 ${fs}px Montserrat, Arial, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`; g.textAlign = "left"; g.textBaseline = "middle";
     const items = grp.words.map(w => ({w, txt:st.upper ? w.w.toUpperCase() : w.w}));
     const space = g.measureText(" ").width; const maxW = W * 0.86; const lines = [[]]; let lw = 0;
     for(const it of items){ it.wd = g.measureText(it.txt).width; if(lw + it.wd > maxW && lines[lines.length - 1].length){ lines.push([]); lw = 0; } lines[lines.length - 1].push(it); lw += it.wd + space; }
@@ -158,7 +158,7 @@ function drawFrame(g, W, H, video, small, clip, t, st){
       }
     });
   }
-  if(st.brand){ g.font = `800 ${Math.round(30 * k)}px Montserrat, Arial, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "rgba(255,255,255,.75)"; g.fillText(st.brand, W / 2, H * 0.955); }
+  if(st.brand){ g.font = `800 ${Math.round(30 * k)}px Montserrat, Arial, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "rgba(255,255,255,.75)"; g.fillText(st.brand, W / 2, H * 0.955); }
 }
 function roundRect(g, x, y, w, h, r){ g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 
