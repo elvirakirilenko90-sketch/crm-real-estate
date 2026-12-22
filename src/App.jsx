@@ -424,7 +424,7 @@ Object.assign(uiCalendar.uk, {"мес":"міс", "ПВ":"ПВ", "ПВ мин.":"
   "Показывать в автоподборе":"Показувати в автопідборі", "Новостройки":"Новобудови", "авто":"авто",
   "Клиент хочет рассрочку с первым взносом — вторичка выключена автоматически. Поставьте галочку, если всё же нужно показать.":"Клієнт хоче розстрочку з першим внеском — вторинку вимкнено автоматично. Поставте галочку, якщо все ж треба показати.",
   "Вторичка выключена — варианты из базы CRM, площадок и уведомления о новых объектах не показываются.":"Вторинку вимкнено — варіанти з бази CRM, майданчиків і сповіщення про нові об'єкти не показуються.",
-  "Новостройки выключены для этого клиента.":"Новобудови вимкнено для цього клієнта.", "Вторичка не подбирается":"Вторинка не підбирається", "Беру условия из заметки клиента…":"Беру умови з нотатки клієнта…", "Ищу варианты вторички на площадках под клиента…":"Шукаю варіанти вторинки на майданчиках під клієнта…", "Где работает агентство?":"Де працює агенція?", "Вторичка будет подбираться только в этом городе и области: база CRM, новые объекты и поиск на площадках. Новостройки — без изменений.":"Вторинка підбиратиметься лише в цьому місті й області: база CRM, нові об'єкти та пошук на майданчиках. Новобудови — без змін.", "Например: Одесса":"Наприклад: Одеса", "Область":"Область", "Только город":"Лише місто", "Ещё города (через запятую, необязательно)":"Ще міста (через кому, необов'язково)", "Черноморск, Южный":"Чорноморськ, Южне", "Подтверждено":"Підтверджено", "Изменить может только администратор агентства.":"Змінити може лише адміністратор агенції.", "Укажите город или область":"Вкажіть місто або область", "заполните":"заповніть", "Заполнить параметры":"Заповнити параметри", "Есть подходящие новостройки":"Є відповідні новобудови", "предложите клиенту":"запропонуйте клієнту",
+  "Новостройки выключены для этого клиента.":"Новобудови вимкнено для цього клієнта.", "Вторичка не подбирается":"Вторинка не підбирається", "Подходящая вторичка":"Відповідна вторинка", "в подборке":"у добірці", "проверьте и отправьте клиенту":"перевірте й надішліть клієнту", "отметьте варианты для клиента":"позначте варіанти для клієнта", "в бюджете":"у бюджеті", "к бюджету":"до бюджету", "Совпадает":"Збігається", "Отклонение":"Відхилення", "Проверить":"Перевірити", "Предложено":"Запропоновано", "Отклонено":"Відхилено", "Беру условия из заметки клиента…":"Беру умови з нотатки клієнта…", "Ищу варианты вторички на площадках под клиента…":"Шукаю варіанти вторинки на майданчиках під клієнта…", "Где работает агентство?":"Де працює агенція?", "Вторичка будет подбираться только в этом городе и области: база CRM, новые объекты и поиск на площадках. Новостройки — без изменений.":"Вторинка підбиратиметься лише в цьому місті й області: база CRM, нові об'єкти та пошук на майданчиках. Новобудови — без змін.", "Например: Одесса":"Наприклад: Одеса", "Область":"Область", "Только город":"Лише місто", "Ещё города (через запятую, необязательно)":"Ще міста (через кому, необов'язково)", "Черноморск, Южный":"Чорноморськ, Южне", "Подтверждено":"Підтверджено", "Изменить может только администратор агентства.":"Змінити може лише адміністратор агенції.", "Укажите город или область":"Вкажіть місто або область", "заполните":"заповніть", "Заполнить параметры":"Заповнити параметри", "Есть подходящие новостройки":"Є відповідні новобудови", "предложите клиенту":"запропонуйте клієнту",
   "Новостройки под клиента":"Новобудови під клієнта", "вариантов в":"варіантів у", "нет вариантов":"немає варіантів", "Условия клиента":"Умови клієнта",
   "В карточке нет условий оплаты — укажите первый взнос, платёж в месяц или бюджет":"У картці немає умов оплати — вкажіть перший внесок, платіж на місяць або бюджет",
   "Первый взнос, $":"Перший внесок, $", "Платёж в месяц до, $":"Платіж на місяць до, $", "Подобрать по этим условиям":"Підібрати за цими умовами",
@@ -2541,7 +2541,7 @@ function mcGroup(r){
   if(["rejected","irrelevant","client_declined"].includes(r.state)) return "rejected";
   if(["offered","client_interested"].includes(r.state)) return "offered";
   if(["added","selected"].includes(r.state)) return "added";
-  if(["unavailable","changed","unknown"].includes(r.check_status) || r.price==null || (!r.within_budget && !r.in_ext)) return "check";
+  if(["unavailable","changed"].includes(r.check_status) || r.price==null || (!r.within_budget && !r.in_ext)) return "check";
   if(r.in_ext) return "ext";
   const un = (r.unmatched||[]);
   if(!un.length) return "full";
@@ -3665,6 +3665,7 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
   const [m,setM] = useState(null); const [prof,setProf] = useState(null); const [results,setResults] = useState([]); const [sels,setSels] = useState([]); const [log,setLog] = useState([]); const [events,setEvents] = useState([]);
   const [loaded,setLoaded] = useState(false); const [busy,setBusy] = useState(""); const [editProf,setEditProf] = useState(false); const [draft,setDraft] = useState({});
   const [showRejected,setShowRejected] = useState(false); const [manualId,setManualId] = useState("");
+  const [openRow,setOpenRow] = useState(null); // строка варианта вторички, раскрытая до полной карточки
   const [selItems,setSelItems] = useState([]); const [curMgr,setCurMgr] = useState(null); const [keepContacts,setKeepContacts] = useState({});
   const [amComposer,setAmComposer] = useState(null); // окно «Отправить подборку» для выбранных вариантов
   const [an,setAn] = useState(null); // поиск в «Аналитике»: {loading, items, picked}
@@ -3912,15 +3913,45 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
       </>}
     </div>}
 
-    {m && mk?.show_secondary !== false && results.length>0 && <div>
-      <div className="row"><b>{tr(lang,"Найденные варианты")}: {results.filter(r=>r.state!=="rejected").length}</b><label className="chip"><input type="checkbox" checked={showRejected} onChange={e=>setShowRejected(e.target.checked)}/> {tr(lang,"показать исключённые")}</label></div>
-      <McBtn tone="dark" style={{width:"100%", minHeight:54, fontSize:15, background:"#0D9488", borderColor:"#0D9488", color:"#fff"}} disabled={!selectedCount} title={!selectedCount ? tr(lang,"Отметьте объекты галочкой «В подборку»") : ""} onClick={sendSelected}>📨 {tr(lang,"Отправить подборку")}{selectedCount ? ` (${selectedCount})` : ` — ${tr(lang,"отметьте «В подборку»")}`}</McBtn>
-      <McLegend lang={lang}/>
-      {MC_GROUPS.map(([gk, ck, gt]) => { const list = visible.filter(r => mcGroup(viewOf(r)) === gk); if(!list.length) return null;
-        return <section key={gk} style={{display:"grid", gap:10, marginTop:12}}>
-          <div style={{display:"flex", alignItems:"center", gap:8, padding:"8px 12px", borderRadius:12, background:MC[ck].bg, color:MC[ck].ink, borderLeft:`6px solid ${MC[ck].c}`}}><b style={{flex:1}}>{tr(lang,gt)}</b><McBadge bg={MC[ck].c} ink="#fff">{list.length}</McBadge></div>
-          {list.map(r=><ResultRow key={r.id} r={r}/>)}</section>; })}
-    </div>}
+    {m && mk?.show_secondary !== false && results.length>0 && (() => {
+      // 22.12: варианты вторички — выделенными строками; нажатие на строку раскрывает полную карточку
+      const live = results.filter(r => r.state !== "rejected").length;
+      const rank = r => r.state === "selected" ? 0 : r.state === "rejected" ? 3 : r.within_budget ? 1 : 2;
+      const rows = [...visible].sort((a,b) => rank(a) - rank(b) || (a.position||0) - (b.position||0));
+      const SHORT = {full:"Совпадает", budget:"В бюджете", deviation:"Отклонение", ext:"+10 000 $", check:"Проверить", added:"В подборке", offered:"Предложено", rejected:"Отклонено"};
+      return <div style={{display:"grid", gap:8}}>
+        <style>{"@keyframes amSecPulse{0%,100%{box-shadow:0 0 0 3px rgba(67,56,202,.25)}50%{box-shadow:0 0 0 9px rgba(67,56,202,.45)}}"}</style>
+        <div style={{display:"flex", alignItems:"center", gap:10, padding:"12px 14px", borderRadius:14, background:"#4338CA", color:"#fff", animation: live ? "amSecPulse 1.6s ease-in-out 4" : undefined}}>
+          <span style={{fontSize:26, lineHeight:1}}>🔑</span>
+          <span style={{flex:1, minWidth:0, display:"grid", gap:2}}><b style={{fontSize:17}}>{tr(lang,"Подходящая вторичка")}: {live}</b>
+            <small style={{fontWeight:700, opacity:.9}}>{selectedCount ? `${tr(lang,"в подборке")} ${selectedCount} · ${tr(lang,"проверьте и отправьте клиенту")}` : tr(lang,"отметьте варианты для клиента")}</small></span></div>
+        <div style={{display:"flex", justifyContent:"flex-end"}}><label className="chip"><input type="checkbox" checked={showRejected} onChange={e=>setShowRejected(e.target.checked)}/> {tr(lang,"показать исключённые")}</label></div>
+        {rows.map(r => { const v = viewOf(r); const g = mcGroup(v); const col = mcColorOf(g); const on = r.state === "selected"; const sn = v.snapshot || {};
+          const photo = (sn.photos || [])[0] || sn.photo || sn.main_photo_url; const src = (r.matched || []).find(x => /^источник:/i.test(x));
+          const facts = [sn.rooms && `${sn.rooms} ${tr(lang,"комн.")}`, sn.area && `${Math.round(Number(sn.area))} м²`, sn.district && tr(lang, sn.district), sn.floor && `${sn.floor}${sn.total_floors ? "/" + sn.total_floors : ""} ${tr(lang,"эт.")}`,
+            r.source === "crm" ? tr(lang,"база CRM") : src ? src.replace(/^источник:\s*/i,"") : null].filter(Boolean);
+          const open = openRow === r.id;
+          return <div key={r.id} style={{borderRadius:16, overflow:"hidden", border:`2px solid ${on ? "#16a34a" : col.c}`, background: on ? "#dcfce7" : col.bg, color: on ? "#14532d" : col.ink, opacity: g === "rejected" ? .6 : 1}}>
+            <div style={{display:"flex", gap:10, alignItems:"center", padding:10}}>
+              <button onClick={() => setOpenRow(open ? null : r.id)} style={{display:"flex", gap:10, alignItems:"center", flex:1, minWidth:0, background:"none", border:0, padding:0, color:"inherit", textAlign:"left", cursor:"pointer"}}>
+                {photo ? <img src={photo} alt="" loading="lazy" style={{width:76, height:76, objectFit:"cover", borderRadius:12, flex:"0 0 auto", background:"#e5e7eb"}}/>
+                  : <span style={{width:76, height:76, borderRadius:12, flex:"0 0 auto", display:"grid", placeItems:"center", background:"rgba(0,0,0,.06)", fontSize:28}}>🏠</span>}
+                <span style={{flex:1, minWidth:0, display:"grid", gap:3}}>
+                  <b style={{fontSize:15, lineHeight:1.25, overflow:"hidden", textOverflow:"ellipsis", display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical"}}>{r.title || tr(lang,"Объект")}</b>
+                  <span style={{display:"flex", alignItems:"baseline", gap:8, flexWrap:"wrap"}}><b style={{fontSize:19}}>{amMoney(r.price, r.currency || "USD")}</b>
+                    <small style={{fontWeight:800}}>{r.within_budget ? `✓ ${tr(lang,"в бюджете")}` : r.over_budget_by ? `+${amMoney(r.over_budget_by)} ${tr(lang,"к бюджету")}` : ""}</small></span>
+                  <span style={{display:"flex", gap:6, flexWrap:"wrap", alignItems:"center", fontSize:12.5}}>
+                    <span style={{padding:"2px 8px", borderRadius:999, background: on ? "#16a34a" : col.c, color:"#fff", fontWeight:800}}>{tr(lang, on ? "В подборке" : SHORT[g])}</span>
+                    {facts.map((f,i) => <span key={i} style={{fontWeight:600}}>{f}</span>)}</span>
+                </span>
+              </button>
+              <label style={{display:"grid", justifyItems:"center", gap:2, flex:"0 0 auto", cursor:"pointer", fontSize:11, fontWeight:800}}>
+                <input type="checkbox" style={{width:28, height:28, accentColor:"#16a34a"}} checked={on} onChange={e => setState(r, e.target.checked ? "selected" : "suggested")}/>{tr(lang,"В подборку")}</label>
+            </div>
+            {open && <div style={{padding:"0 8px 8px", background:"var(--card, #fff)", color:"var(--text, inherit)"}}><ResultRow r={r}/></div>}
+          </div>; })}
+        <McBtn tone="dark" style={{width:"100%", minHeight:54, fontSize:15, background:"#0D9488", borderColor:"#0D9488", color:"#fff", position:"sticky", bottom:8, zIndex:2}} disabled={!selectedCount} title={!selectedCount ? tr(lang,"Отметьте объекты галочкой «В подборку»") : ""} onClick={sendSelected}>📨 {tr(lang,"Отправить подборку")}{selectedCount ? ` (${selectedCount})` : ` — ${tr(lang,"отметьте «В подборку»")}`}</McBtn>
+      </div>; })()}
     {m && mk?.show_secondary !== false && <div className="row" style={{gap:6}}><select className="input" value={manualId} onChange={e=>setManualId(e.target.value)}><option value="">{tr(lang,"+ Добавить объект из базы вручную")}</option>{properties.filter(p=>isDbLeadId(p.id)).map(p=><option key={p.id} value={p.id}>{p.title} · {amMoney(p.price,p.currency||"USD")}</option>)}</select>{manualId&&<Button variant="soft" onClick={addManual}>{tr(lang,"Добавить")}</Button>}</div>}
 
     {m && selectedCount>0 && <div id={`am-sel-${leadId}`} className="card" style={{padding:10, display:"grid", gap:6}}>
