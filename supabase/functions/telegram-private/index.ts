@@ -18,7 +18,10 @@ const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const BUCKET = "news-media";
 const FIRST_SYNC_POSTS = 3;
-const MAX_POSTS_PER_RUN = 10;
+const MAX_POSTS_PER_RUN = 3; // за один запуск с канала — не больше 3 постов (лимит процессорного времени функции); остальное — следующими запусками
+const MAX_VIDEO_BYTES = 8 * 1024 * 1024; // видео больше 8 МБ — обложкой (расшифровка большого видео «роняет» функцию по лимиту CPU)
+const RUN_BYTES_BUDGET = 12 * 1024 * 1024; // сколько медиа скачиваем за один запуск всего; дальше — следующий запуск
+let runBytes = 0;
 const MAX_FILE_BYTES = 20 * 1024 * 1024; // файлы до 20 МБ (больше — не хватает памяти функции); большое видео — обложкой
 const MAX_FILES_PER_POST = 20;
 const MERGE_WINDOW_SEC = 180;
@@ -148,7 +151,9 @@ async function uploadBuffer(sourceId: number, extId: string, idx: number, buf: U
   if (up.error) throw new Error(up.error.message);
   return db.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
 }
-async function mediaOf(client: TelegramClient, sourceId: number, post: any) {
+async function mediaOf(client: TelegramClient, sourceId: number, post: any, lite = 0) {
+  // lite 1 — пост уже «ронял» функцию: видео только обложкой, без файлов; lite 2 — без вложений вообще
+  if (lite >= 2) return [];
   const out: { media_type: string; media_url: string; file_name: string }[] = [];
   let i = 0;
   for (const m of post.msgs) {
@@ -156,19 +161,22 @@ async function mediaOf(client: TelegramClient, sourceId: number, post: any) {
     try {
       if (m.media.className === "MessageMediaPhoto") {
         const buf = await client.downloadMedia(m, {}) as Uint8Array;
+        runBytes += buf?.length || 0;
         if (buf?.length) out.push({ media_type: "Фото", media_url: await uploadBuffer(sourceId, post.external_id, i++, new Uint8Array(buf), "jpg", "image/jpeg"), file_name: `tg-${m.id}.jpg` });
       } else if (m.media.className === "MessageMediaDocument") {
         const doc = m.media.document; const size = Number(doc?.size || 0); const mime = String(doc?.mimeType || "");
         const nameAttr = (doc?.attributes || []).find((a: any) => a.className === "DocumentAttributeFilename");
-        if (mime.startsWith("video/") && size && size <= MAX_FILE_BYTES) {
+        if (mime.startsWith("video/") && size && size <= MAX_VIDEO_BYTES && !lite) {
           const buf = await client.downloadMedia(m, {}) as Uint8Array;
+          runBytes += buf?.length || 0;
           if (buf?.length) out.push({ media_type: "Видео", media_url: await uploadBuffer(sourceId, post.external_id, i++, new Uint8Array(buf), "mp4", mime), file_name: `tg-${m.id}.mp4` });
         } else if (mime.startsWith("video/")) {
-          // видео больше 50 МБ — обложка с отметкой ▶
+          // большое видео — обложка с отметкой ▶
           const thumb = await client.downloadMedia(m, { thumb: (doc.thumbs || []).length - 1 }) as Uint8Array;
           if (thumb?.length) out.push({ media_type: "Фото", media_url: await uploadBuffer(sourceId, post.external_id, i++, new Uint8Array(thumb), "jpg", "image/jpeg"), file_name: `tg-${m.id}-videocover.jpg` });
-        } else if (size && size <= MAX_FILE_BYTES) {
+        } else if (size && size <= MAX_FILE_BYTES && !lite) {
           const buf = await client.downloadMedia(m, {}) as Uint8Array;
+          runBytes += buf?.length || 0;
           const fname = nameAttr?.fileName || `file-${m.id}`;
           const ext = (fname.match(/\.([A-Za-z0-9]{2,5})$/) || [])[1]?.toLowerCase() || "bin";
           const kind = mime.startsWith("image/") ? "Фото" : "Файл";
@@ -192,8 +200,15 @@ async function syncSource(client: TelegramClient, src: any) {
       await db.from("feed_source_items").upsert(skip.map((x: string) => ({ source_id: src.id, external_id: x })), { onConflict: "source_id,external_id", ignoreDuplicates: true });
       fresh = fresh.slice(-FIRST_SYNC_POSTS);
     }
-    for (const p of fresh.slice(-MAX_POSTS_PER_RUN)) {
-      const media = await mediaOf(client, src.id, p);
+    // от старых к новым: за запуск — первые MAX_POSTS_PER_RUN непрочитанных, чтобы пропущенное догонялось по порядку
+    let more = fresh.length > MAX_POSTS_PER_RUN;
+    for (const p of fresh.slice(0, MAX_POSTS_PER_RUN)) {
+      if (runBytes > RUN_BYTES_BUDGET) { more = true; break; }
+      // защита от поста, который «роняет» функцию: считаем попытки, на 2-й — облегчённо, на 4-й — без вложений
+      const tries = (src.meta?.try?.id === p.external_id ? Number(src.meta.try.n || 0) : 0) + 1;
+      src.meta = { ...(src.meta || {}), try: { id: p.external_id, n: tries } };
+      await db.from("feed_sources").update({ meta: src.meta }).eq("id", src.id);
+      const media = await mediaOf(client, src.id, p, tries >= 4 ? 2 : tries >= 2 ? 1 : 0);
       if (!p.text && !media.length) { await db.from("feed_source_items").upsert(p.ids.map((x: string) => ({ source_id: src.id, external_id: x })), { onConflict: "source_id,external_id", ignoreDuplicates: true }); continue; }
       const { data: news, error } = await db.from("news").insert({
         agency_id: src.agency_id, title: (p.text || src.title).slice(0, 80), content: p.text || "", likes_count: 0, comments_count: 0,
@@ -205,7 +220,7 @@ async function syncSource(client: TelegramClient, src: any) {
       added++;
     }
     await db.from("feed_sources").update({ last_synced_at: new Date().toISOString(), last_added: added, last_error: null }).eq("id", src.id);
-    return { id: src.id, title: src.title, added, error: null };
+    return { id: src.id, title: src.title, added, error: null, more };
   } catch (e) {
     const msg = humanError(e);
     await db.from("feed_sources").update({ last_synced_at: new Date().toISOString(), last_added: 0, last_error: msg }).eq("id", src.id);
@@ -226,15 +241,17 @@ async function syncAgency(agencyId: number, sourceId?: number) {
     return sources.map((s: any) => ({ id: s.id, title: s.title, added: 0, error: "Telegram-аккаунт агентства не подключён" }));
   }
   let client: TelegramClient | undefined;
+  runBytes = 0;
   try {
     ({ client } = await makeClient(acc.session));
     const results = [];
     // лимит времени функции: новые каналы не начинаем после 100 с — остальные возьмёт следующий запуск (через 30 мин)
     const t0 = Date.now();
     for (const s of sources) {
-      if (!sourceId && Date.now() - t0 > 100_000) break;
-      // отметка попытки заранее: если канал «уронит» функцию, в следующий раз он пойдёт последним и не задержит остальные
-      if (!sourceId) await db.from("feed_sources").update({ last_synced_at: new Date().toISOString() }).eq("id", s.id);
+      if (!sourceId && (Date.now() - t0 > 100_000 || runBytes > RUN_BYTES_BUDGET)) break;
+      // отметка попытки заранее: если канал «уронит» функцию, в следующий раз он пойдёт последним и не задержит остальные;
+      // старая ошибка заменяется понятной — исчезнет, как только канал обновится до конца
+      await db.from("feed_sources").update({ last_synced_at: new Date().toISOString(), last_error: "Догружает пропущенные посты (много фото/видео) — продолжит сам при следующем обновлении" }).eq("id", s.id);
       results.push(await syncSource(client, s));
     }
     return results;
