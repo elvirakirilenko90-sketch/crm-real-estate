@@ -3803,7 +3803,7 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
   const remindNow = !!m && m.budget_extension_status === "later" && !m.budget_extension_reminded_at;
   useEffect(() => { if(remindNow && !remindedRef.current){ remindedRef.current = true; supabase.rpc("lead_match_seen",{p_lead:leadId, p_reminder:true}); } }, [remindNow, leadId]);
   if(!leadId) return null;
-  if(!loaded) return <div className="card"><h3>🤖 {tr(lang,"Автоподбор")}</h3><p className="muted">⏳</p></div>;
+  if(!loaded) return <div id={`am-block-${leadId}`} className="card"><h3>🤖 {tr(lang,"Автоподбор")}</h3><p className="muted">⏳</p></div>;
 
   const rates = async () => await amRates();
   const run = async (force=false) => { setBusy("run"); try{ if(!prof) setProf(await amEnsureProfile(lead)); const {error} = await supabase.rpc(force?"lead_match_run":"lead_match_refresh", force?{p_lead:leadId,p_rates:await rates(),p_force:true}:{p_lead:leadId,p_rates:await rates()}); if(error) alert(error.message); await load(); } finally { setBusy(""); } };
@@ -3935,7 +3935,7 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
       <input className="input" placeholder={tr(lang,"Комментарий для клиента к этому объекту")} defaultValue={r.manager_comment||""} onBlur={e=>{ if(e.target.value!==(r.manager_comment||"")) setComment(r, e.target.value); }}/>
     </MatchCard>; };
 
-  return <div id={`am-block-${leadId}`} className="card" style={{display:"grid", gap:10, minWidth:0, overflowWrap:"anywhere"}}>
+  return <div id={`am-block-${leadId}`} data-am-ready="1" className="card" style={{display:"grid", gap:10, minWidth:0, overflowWrap:"anywhere", scrollMarginTop:8}}>
     <div className="row"><h3 style={{margin:0}}>🤖 {tr(lang,"Автоподбор")}</h3>
       <span className="chip active">{m ? tr(lang, AM_STATUS[busy==="run"?"running":m.status] || m.status) : tr(lang,"Не запускался")}</span></div>
     {mk && <div style={{display:"grid", gap:4}}>
@@ -4110,7 +4110,13 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
 
 function LeadModal({lead,setLeads,events=[],setEvents,setHelp,help,onClose,role,users,currentProfile,onOpenLead,onOpenProperty,om,properties=[],agencyName="",lang="ru"}) {
   // открыть сразу нужный блок (например, «Автоподбор» из раздела «Лиды»)
-  useEffect(() => { if(lead?._openTab !== "automatch") return; const t = setTimeout(() => document.getElementById(`am-block-${Number(lead.id)}`)?.scrollIntoView({behavior:"smooth", block:"start"}), 600); return () => clearTimeout(t); }, [lead?.id]);
+  // 22.12: «Открыть автоподбор» — сразу к вариантам: ждём, пока автоподбор загрузится (до 15 с), и подправляем, если блок сдвинулся
+  useEffect(() => { if(lead?._openTab !== "automatch") return; let touched = false, n = 0, done = 0;
+    const stop = () => { touched = true; }; ["wheel","touchmove","keydown"].forEach(ev => window.addEventListener(ev, stop, {passive:true, capture:true}));
+    const iv = setInterval(() => { n++; const el = document.getElementById(`am-block-${Number(lead.id)}`);
+      if(el && !touched){ const top = el.getBoundingClientRect().top; if(el.dataset.amReady && Math.abs(top) > 24){ el.scrollIntoView({behavior: done ? "auto" : "smooth", block:"start"}); done++; } else if(el.dataset.amReady && Math.abs(top) <= 24) done++; }
+      if(touched || n > 50 || done >= 4) clearInterval(iv); }, 300);
+    return () => { clearInterval(iv); ["wheel","touchmove","keydown"].forEach(ev => window.removeEventListener(ev, stop, {capture:true})); }; }, [lead?.id]);
   const [local,setLocal] = useState(lead);
   const [showMatch,setShowMatch] = useState(lead?._openTab === "present");
   const [showContact,setShowContact] = useState(false); const [ctab,setCtab] = useState(lead?._openTab === "question" ? "question" : "comment");
@@ -4334,11 +4340,11 @@ function LeadModal({lead,setLeads,events=[],setEvents,setHelp,help,onClose,role,
         </main>
       </div>
 
-      {/* 22.12: вторичка для клиента — прямо в карточке, варианты сами по фильтрам из карточки (цена строго не выше бюджета) */}
-      {isDbLeadId(lead.id) && <ClientMatch inline lead={local} properties={properties} currentProfile={currentProfile} agencyName={agencyName} lang={lang} onClose={()=>{}}/>}
       {/* автоподбор и новые подходящие объекты — на всю ширину */}
       <AutoMatchBlock lead={lead} role={role} currentProfile={currentProfile} properties={properties} agencyName={agencyName} lang={lang} onOpenProperty={onOpenProperty}/>
       {isDbLeadId(lead.id) && <LeadObjectMatches leadId={Number(lead.id)} om={om} lang={lang} properties={properties} onOpenLead={onOpenLead} onOpenProperty={onOpenProperty}/>}
+      {/* 22.12: вторичка для клиента — прямо в карточке, варианты сами по фильтрам из карточки (цена строго не выше бюджета); под автоподбором */}
+      {isDbLeadId(lead.id) && <ClientMatch inline lead={local} properties={properties} currentProfile={currentProfile} agencyName={agencyName} lang={lang} onClose={()=>{}}/>}
     </div>
     {showMatch && <ClientMatch lead={local} properties={properties} currentProfile={currentProfile} agencyName={agencyName} lang={lang} onClose={()=>setShowMatch(false)}/>}
     {showContact && <Contact phone={local.phone} onClose={()=>setShowContact(false)}/>}
