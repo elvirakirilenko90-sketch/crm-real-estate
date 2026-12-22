@@ -3602,6 +3602,8 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
   const [media,setMedia] = useState({src:{}, unit:{}}); // фото ЖК и планировки квартир для карточек (как в «Аналитике»)
   const run = useCallback(async (over = {}) => {
     if(!leadId) return; setBusy("search"); lastOver.current = over;
+    // 23.12: рассрочка ЖК Гефеста считается кодом по запросу менеджера (сервер — не чаще раза в 10 мин на ЖК)
+    try{ await supabase.rpc("nb_gefest_recalc"); }catch{}
     const [{data:t}, {data:r, error}] = await Promise.all([supabase.rpc("nb_lead_terms", {p_lead:leadId}), supabase.rpc("nb_match_lead", {p_lead:leadId, p_over:over, p_limit:2000})]);
     const tt = t || {}; setTerms(tt);
     setForm(f => f || {floorFrom:tt.floor_from ?? "", floorTo:tt.floor_to ?? "", first:tt.first ?? "", monthly:tt.monthly ?? "", budget:tt.budget ?? "", rooms:tt.rooms ?? "", district:tt.district ? NB_AM_DISTRICTS.find(d => nbDistrictKey(d) === nbDistrictKey(tt.district)) || tt.district : ""});
