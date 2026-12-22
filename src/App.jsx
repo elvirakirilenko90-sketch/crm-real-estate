@@ -424,7 +424,7 @@ Object.assign(uiCalendar.uk, {"мес":"міс", "ПВ":"ПВ", "ПВ мин.":"
   "Показывать в автоподборе":"Показувати в автопідборі", "Новостройки":"Новобудови", "авто":"авто",
   "Клиент хочет рассрочку с первым взносом — вторичка выключена автоматически. Поставьте галочку, если всё же нужно показать.":"Клієнт хоче розстрочку з першим внеском — вторинку вимкнено автоматично. Поставте галочку, якщо все ж треба показати.",
   "Вторичка выключена — варианты из базы CRM, площадок и уведомления о новых объектах не показываются.":"Вторинку вимкнено — варіанти з бази CRM, майданчиків і сповіщення про нові об'єкти не показуються.",
-  "Новостройки выключены для этого клиента.":"Новобудови вимкнено для цього клієнта.", "Вторичка не подбирается":"Вторинка не підбирається", "фильтры взяты из карточки клиента — поменяйте любой, варианты обновятся сами":"фільтри взяті з картки клієнта — змініть будь-який, варіанти оновляться самі", "Тип":"Тип", "Любой":"Будь-який", "Квартира":"Квартира", "Дом":"Будинок", "Участок":"Ділянка", "Коммерция":"Комерція", "Подходящая вторичка":"Відповідна вторинка", "в подборке":"у добірці", "проверьте и отправьте клиенту":"перевірте й надішліть клієнту", "отметьте варианты для клиента":"позначте варіанти для клієнта", "в бюджете":"у бюджеті", "к бюджету":"до бюджету", "Совпадает":"Збігається", "Отклонение":"Відхилення", "Проверить":"Перевірити", "Предложено":"Запропоновано", "Отклонено":"Відхилено", "Беру условия из заметки клиента…":"Беру умови з нотатки клієнта…", "Ищу варианты вторички на площадках под клиента…":"Шукаю варіанти вторинки на майданчиках під клієнта…", "Где работает агентство?":"Де працює агенція?", "Вторичка будет подбираться только в этом городе и области: база CRM, новые объекты и поиск на площадках. Новостройки — без изменений.":"Вторинка підбиратиметься лише в цьому місті й області: база CRM, нові об'єкти та пошук на майданчиках. Новобудови — без змін.", "Например: Одесса":"Наприклад: Одеса", "Область":"Область", "Только город":"Лише місто", "Ещё города (через запятую, необязательно)":"Ще міста (через кому, необов'язково)", "Черноморск, Южный":"Чорноморськ, Южне", "Подтверждено":"Підтверджено", "Изменить может только администратор агентства.":"Змінити може лише адміністратор агенції.", "Укажите город или область":"Вкажіть місто або область", "заполните":"заповніть", "Заполнить параметры":"Заповнити параметри", "Есть подходящие новостройки":"Є відповідні новобудови", "предложите клиенту":"запропонуйте клієнту",
+  "Новостройки выключены для этого клиента.":"Новобудови вимкнено для цього клієнта.", "Вторичка не подбирается":"Вторинка не підбирається", "Вторичка для клиента":"Вторинка для клієнта", "ищу…":"шукаю…", "Вторичка выключена для этого клиента (галочка «Вторинка» в автоподборе).":"Вторинку вимкнено для цього клієнта (галочка «Вторинка» в автопідборі).", "фильтры взяты из карточки клиента — поменяйте любой, варианты обновятся сами":"фільтри взяті з картки клієнта — змініть будь-який, варіанти оновляться самі", "Тип":"Тип", "Любой":"Будь-який", "Квартира":"Квартира", "Дом":"Будинок", "Участок":"Ділянка", "Коммерция":"Комерція", "Подходящая вторичка":"Відповідна вторинка", "в подборке":"у добірці", "проверьте и отправьте клиенту":"перевірте й надішліть клієнту", "отметьте варианты для клиента":"позначте варіанти для клієнта", "в бюджете":"у бюджеті", "к бюджету":"до бюджету", "Совпадает":"Збігається", "Отклонение":"Відхилення", "Проверить":"Перевірити", "Предложено":"Запропоновано", "Отклонено":"Відхилено", "Беру условия из заметки клиента…":"Беру умови з нотатки клієнта…", "Ищу варианты вторички на площадках под клиента…":"Шукаю варіанти вторинки на майданчиках під клієнта…", "Где работает агентство?":"Де працює агенція?", "Вторичка будет подбираться только в этом городе и области: база CRM, новые объекты и поиск на площадках. Новостройки — без изменений.":"Вторинка підбиратиметься лише в цьому місті й області: база CRM, нові об'єкти та пошук на майданчиках. Новобудови — без змін.", "Например: Одесса":"Наприклад: Одеса", "Область":"Область", "Только город":"Лише місто", "Ещё города (через запятую, необязательно)":"Ще міста (через кому, необов'язково)", "Черноморск, Южный":"Чорноморськ, Южне", "Подтверждено":"Підтверджено", "Изменить может только администратор агентства.":"Змінити може лише адміністратор агенції.", "Укажите город или область":"Вкажіть місто або область", "заполните":"заповніть", "Заполнить параметры":"Заповнити параметри", "Есть подходящие новостройки":"Є відповідні новобудови", "предложите клиенту":"запропонуйте клієнту",
   "Новостройки под клиента":"Новобудови під клієнта", "вариантов в":"варіантів у", "нет вариантов":"немає варіантів", "Условия клиента":"Умови клієнта",
   "В карточке нет условий оплаты — укажите первый взнос, платёж в месяц или бюджет":"У картці немає умов оплати — вкажіть перший внесок, платіж на місяць або бюджет",
   "Первый взнос, $":"Перший внесок, $", "Платёж в месяц до, $":"Платіж на місяць до, $", "Подобрать по этим условиям":"Підібрати за цими умовами",
@@ -2195,7 +2195,7 @@ function AnalyticsForClient({lead, preset, properties, currentProfile, agencyNam
   </div>, document.body);
 }
 
-function ClientMatch({lead, properties=[], currentProfile, agencyName, lang, onClose}){
+function ClientMatch({lead, properties=[], currentProfile, agencyName, lang, onClose, inline=false}){ // inline — встроен в карточку клиента, ищет сам
   const parsed = nbParseRequest(`${lead.notes || ""}`);
   const [rooms,setRooms] = useState(parsed.rooms || "");
   const [budget,setBudget] = useState(parsed.budget || "");
@@ -2204,6 +2204,9 @@ function ClientMatch({lead, properties=[], currentProfile, agencyName, lang, onC
   const [deal,setDeal] = useState(/аренд|оренд|снять|зняти/i.test(lead.notes || "") ? "Аренда" : "Продажа");
   const [kind,setKind] = useState(""); // тип объекта: Квартира / Дом / Участок / Коммерция ("" — любой)
   const [ready,setReady] = useState(false); const dirty = useRef(false); // dirty — менеджер сам поменял фильтры
+  const cmRates = useRef(null); const [secOff,setSecOff] = useState(false); // secOff — у клиента выключена вторичка (галочка / рассрочка с ПВ)
+  const cmUsd = (price, cur) => { const v = Number(price); if(!v) return null; const c = String(cur || "USD").toUpperCase(); const rt = cmRates.current;
+    if(c === "USD" || c === "$") return v; if(!rt?.UAH_PER_USD) return null; if(c === "UAH" || c === "ГРН") return v / rt.UAH_PER_USD; if(c === "EUR" && rt.UAH_PER_EUR) return v * rt.UAH_PER_EUR / rt.UAH_PER_USD; return null; };
   const [picked,setPicked] = useState({}); // key -> item
   const [market,setMarket] = useState(null); // {bySource:[{source,total,items}], loading, error}
   const [checks,setChecks] = useState({}); // source_url -> status
@@ -2222,7 +2225,9 @@ function ClientMatch({lead, properties=[], currentProfile, agencyName, lang, onC
   // 22.12: фильтры сразу из карточки — параметры автоподбора (что правил менеджер) и заметка (сумма, тип, комнаты, город агентства)
   useEffect(() => { let off = false; (async () => {
     if(leadDbId){
-      const [{data:pr}, {data:np}] = await Promise.all([supabase.from("lead_match_profiles").select("*").eq("lead_id", leadDbId).maybeSingle(), supabase.rpc("lead_note_profile", {p_lead:leadDbId})]);
+      const [{data:pr}, {data:np}, {data:mp}] = await Promise.all([supabase.from("lead_match_profiles").select("*").eq("lead_id", leadDbId).maybeSingle(), supabase.rpc("lead_note_profile", {p_lead:leadDbId}), supabase.rpc("lead_market_prefs_get", {p_lead:leadDbId})]);
+      if(!off && inline && mp && mp.show_secondary === false){ setSecOff(true); }
+      cmRates.current = cmRates.current || await amRates();
       if(off) return; const q = {...(np || {}), ...Object.fromEntries(Object.entries(pr || {}).filter(([,v]) => v !== null && v !== ""))};
       if(q.budget) setBudget(String(Math.round(Number(q.budget)))); if(q.rooms_min) setRooms(String(q.rooms_min)); if(q.district) setDistrict(q.district);
       if(q.city) setCity(q.city); if(q.deal_type) setDeal(/аренд|оренд/i.test(q.deal_type) ? "Аренда" : "Продажа");
@@ -2237,7 +2242,7 @@ function ClientMatch({lead, properties=[], currentProfile, agencyName, lang, onC
     .filter(p => matchKindOk(p, kind) && (!/аренд|оренд/i.test(deal) === !/аренд|оренд/i.test(p.deal_type || p.deal || "")))
     .map(p => {
       let score = 0;
-      if(b){ if(Number(p.price) > b * 1.07) return null; score += 1 - Math.abs(b - Number(p.price || 0)) / b; }
+      if(b){ const pu = cmUsd(p.price, p.currency); if(!pu || pu > b) return null; score += 1 - Math.abs(b - pu) / b; } // 22.12: строго не дороже бюджета
       if(r){ const pr = matchRooms(p); if(pr && pr !== r) return null; if(pr === r) score += 1; }
       if(d){ if(!String(p.district || "").toLowerCase().includes(d) && !String(p.title || "").toLowerCase().includes(d)) return null; score += 1; }
       return {p, score};
@@ -2254,11 +2259,12 @@ function ClientMatch({lead, properties=[], currentProfile, agencyName, lang, onC
     if(error){ setMarket({loading:false, bySource:[], error:error.message || String(error)}); return; }
     const results = Array.isArray(data?.results) ? data.results : [];
     // строго: тип объекта и цена (площадки иногда отдают квартиры на запрос «дом» и дороже бюджета)
-    const fits = it => it.source_url && matchKindOk(it, kind) && (!b || !Number(it.price) || (it.currency && it.currency !== "USD") || Number(it.price) <= b * 1.07);
+    if(!cmRates.current) cmRates.current = await amRates();
+    const fits = it => { if(!it.source_url || !matchKindOk(it, kind)) return false; if(!b) return true; const pu = cmUsd(it.price, it.currency); return !!pu && pu <= b; };
     setMarket({loading:false, bySource:results.map(x => ({source:x.source, total:x.total, ok:x.ok !== false, url:x.url || "", items:(x.items || []).filter(fits).slice(0,12)}))});
   };
   // 22.12: варианты с площадок — сразу при открытии и после каждого изменения фильтров (без кнопок)
-  useEffect(() => { if(!ready) return; const t = setTimeout(() => { searchMarket(); }, dirty.current ? 700 : 0); return () => clearTimeout(t); }, [ready, kind, budget, rooms, district, city, deal]);
+  useEffect(() => { if(!ready || secOff) return; const t = setTimeout(() => { searchMarket(); }, dirty.current ? 700 : 0); return () => clearTimeout(t); }, [ready, secOff, kind, budget, rooms, district, city, deal]);
   // фильтры, которые поменял менеджер, сохраняются в параметры автоподбора (по ним работают уведомления о новых объектах)
   useEffect(() => { if(!ready || !dirty.current || !leadDbId) return; const t = setTimeout(() => {
     supabase.from("lead_match_profiles").upsert({lead_id:leadDbId, agency_id:lead.agency_id || null, budget:b || null, rooms_min:r || null, rooms_max:r || null, district:district.trim() || null, city:city || null, deal_type:deal, property_type:kind || null, filled_from:"manager", updated_by:currentProfile?.email || null, updated_at:new Date().toISOString()}, {onConflict:"lead_id"})
@@ -2289,8 +2295,10 @@ function ClientMatch({lead, properties=[], currentProfile, agencyName, lang, onC
   const digits = String(lead.phone || "").replace(/[^\d]/g,"");
   const copyText = async () => { try { await navigator.clipboard.writeText(messageText()); } catch {} };
 
-  return <Modal onClose={onClose} wide>
-    <div className="row"><h2>{tr(lang,"Подбор объектов")}</h2><button className="icon" onClick={onClose}>×</button></div>
+  if(inline && secOff) return <section id="cm-inline" className="card" style={{borderTop:"6px solid #a1a1aa"}}><b>🔑 {tr(lang,"Вторичка для клиента")}</b><p className="muted" style={{margin:"6px 0 0"}}>{tr(lang,"Вторичка выключена для этого клиента (галочка «Вторинка» в автоподборе).")}</p></section>;
+  const body = <>
+    {inline ? <div className="row"><h2 style={{margin:0}}>🔑 {tr(lang,"Вторичка для клиента")}</h2>{market.loading ? <small className="muted">⏳ {tr(lang,"ищу…")}</small> : null}</div>
+      : <div className="row"><h2>{tr(lang,"Подбор объектов")}</h2><button className="icon" onClick={onClose}>×</button></div>}
     <p className="muted" style={{marginTop:0}}>{lead.name} · {tr(lang,"фильтры взяты из карточки клиента — поменяйте любой, варианты обновятся сами")}</p>
     <div className="matchCriteria">
       <Field label={tr(lang,"Тип")}><select className="input" value={kind} onChange={e => setF(setKind)(e.target.value)}><option value="">{tr(lang,"Любой")}</option>{MATCH_KINDS.map(k => <option key={k} value={k}>{tr(lang,k)}</option>)}</select></Field>
@@ -2320,7 +2328,7 @@ function ClientMatch({lead, properties=[], currentProfile, agencyName, lang, onC
       {market?.loading && <p className="muted">{tr(lang,"Ищем на площадках…")}</p>}
       {market?.error && <p className="muted">{tr(lang,"Площадки не ответили")}: {market.error} · <button className="linkBtn" onClick={searchMarket}>{tr(lang,"Повторить")}</button></p>}
       {market && !market.loading && !market.error && <>
-        <div className="matchSummary">{market.bySource.map(s => <span key={s.source}>{s.source}: <b>{s.ok ? (s.total ?? s.items.length) : "—"}</b></span>)}</div>
+        <div className="matchSummary">{market.bySource.map(s => <span key={s.source}>{s.source}: <b>{s.ok ? s.items.length : "—"}</b></span>)}</div>
         {market.bySource.map(s => <div key={s.source} className="matchSource">
           <h4>{s.source}{s.url && <a href={s.url} target="_blank" rel="noopener noreferrer"> · {tr(lang,"все на площадке")} ›</a>}</h4>
           {s.items.length === 0 && <p className="muted">{tr(lang,"Нет объявлений по этому запросу")}</p>}
@@ -2346,7 +2354,7 @@ function ClientMatch({lead, properties=[], currentProfile, agencyName, lang, onC
       </>}
     </div>
 
-    <NbMatchBlock lead={lead} lang={lang} rooms={r} budget={b} district={d} picked={picked} togglePick={togglePick}/>
+    {!inline && <NbMatchBlock lead={lead} lang={lang} rooms={r} budget={b} district={d} picked={picked} togglePick={togglePick}/>}
 
     <div className="matchSend">
       <h3>{tr(lang,"Подборка")}: {pickedList.length}</h3>
@@ -2371,7 +2379,8 @@ function ClientMatch({lead, properties=[], currentProfile, agencyName, lang, onC
       preset={amAnalyticsPreset({lead, rooms, budget, district, city, deal})} onClose={() => setAnaOpen(false)}
       onSend={items => { setAnaOpen(false); if(!leadDbId) return alert(tr(lang,"Сначала сохраните клиента")); setComposer(items); }}/>}
     {composer && <PresentationComposer lead={lead} leadDbId={leadDbId} items={composer} properties={properties} currentProfile={currentProfile} agencyName={agencyName} lang={lang} onClose={()=>setComposer(null)} onDone={()=>setPicked(prev => { const n = {...prev}; (composer||[]).forEach(it => { Object.keys(n).forEach(k => { if(n[k] === it) delete n[k]; }); }); return n; })}/>}
-    </Modal>;
+    </>;
+  return inline ? <section id="cm-inline" className="card" style={{display:"grid", gap:10, borderTop:"6px solid #4338CA", minWidth:0}}>{body}</section> : <Modal onClose={onClose} wide>{body}</Modal>;
 }
 
 // ===== Автоподбор при первом назначении клиента менеджеру =====
@@ -3675,7 +3684,9 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
 
 // поиск вариантов вторички на площадках по параметрам клиента (город — из карточки или города агентства); дубли объединяются
 async function amFetchAnalytics(prof, m, results=[]){
-  const limit = Number(m?.matching_parameters?.limit_usd || 0) || null;
+  const limit = Number(m?.matching_parameters?.budget_usd || prof?.budget || 0) || null; // 22.12: строго бюджет клиента, без надбавок
+  const rt = await amRates();
+  const toUsd = (v, c) => { v = Number(v); if(!v) return null; c = String(c || "USD").toUpperCase(); if(c === "USD") return v; if(!rt?.UAH_PER_USD) return null; if(c === "UAH") return v / rt.UAH_PER_USD; if(c === "EUR" && rt.UAH_PER_EUR) return v * rt.UAH_PER_EUR / rt.UAH_PER_USD; return null; };
   const rooms = prof.rooms_min && prof.rooms_min === prof.rooms_max ? String(prof.rooms_min) : (prof.rooms_min ? `${prof.rooms_min}+` : null);
   const body = {country:"Украина", city:prof.city||"", district:prof.district||"", property_type:prof.property_type||"", deal_type:prof.deal_type||"Продажа", rooms, price_to:limit, area_from:prof.area_from, area_to:prof.area_to, floor_from:prof.floor_from, floor_to:prof.floor_to, complex:prof.complex_name||"", page:1, pages:1};
   const srcs = ["OLX","DIM.RIA Украина","RIELTOR.UA","REM","ЛУН"];
@@ -3692,7 +3703,7 @@ async function amFetchAnalytics(prof, m, results=[]){
     // строго по типу и цене клиента (дом → только дома)
     const kind = MATCH_KINDS.find(k => String(prof.property_type || "").toLowerCase().startsWith(k.toLowerCase().slice(0,4)));
     if(!matchKindOk(x, kind)) continue;
-    if(limit && Number(x.price) > limit * 1.07 && (x.currency || "USD") === "USD") continue;
+    if(limit){ const pu = toUsd(x.price, x.currency); if(!pu || pu > limit) continue; } // дороже бюджета или без цены — не предлагаем
     out.push({...x, _url:url, _k2:key2}); if(out.length >= 60) break;
   }
   return {items:out, errors:res.flat().filter(r=>r.ok===false).map(r=>r.source)};
@@ -3861,7 +3872,8 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
     : <input className="input" type={type} disabled={!editProf} value={D[k]??""} onChange={e=>setDraft({...draft,[k]:e.target.value})}/>}</Field>;
   const req = (editProf ? draft.required : pr.required) || ["deal_type","property_type","city","budget"];
   const toggleReq = k => setDraft({...draft, required: req.includes(k) ? req.filter(x=>x!==k) : [...req,k]});
-  const visible = [...results].sort((a,b)=>(a.position||0)-(b.position||0)).filter(r => showRejected || r.state !== "rejected");
+  const visible = [...results].sort((a,b)=>(a.position||0)-(b.position||0)).filter(r => showRejected || r.state !== "rejected")
+    .filter(r => r.within_budget !== false || ["selected","offered"].includes(r.state)); // 22.12: дороже бюджета не показываем
   const selectedCount = results.filter(r => r.state === "selected").length;
   // выбранные варианты (база CRM и «Аналитика») → окно «Отправить презентацию»
   const sendSelected = () => setAmComposer(results.filter(r => r.state === "selected").map(r => { const sn = r.snapshot || {};
@@ -4235,7 +4247,7 @@ function LeadModal({lead,setLeads,events=[],setEvents,setHelp,help,onClose,role,
           <section style={{...box, border:"2px solid #A3E635"}}>
             <div style={head}><span style={{flex:1}}>{T("Подбор объектов")}</span></div>
             <div style={{padding:12, display:"grid", gap:8}}>
-              <McBtn tone="lime" style={{minHeight:50}} onClick={()=>setShowMatch(true)}>🔎 {T("Подобрать объекты")}</McBtn>
+              <McBtn tone="lime" style={{minHeight:50}} onClick={()=>{ const el = document.getElementById("cm-inline"); if(el) el.scrollIntoView({behavior:"smooth", block:"start"}); else setShowMatch(true); }}>🔎 {T("Подобрать объекты")}</McBtn>
               <McBtn tone="plain" onClick={()=>document.getElementById(`am-block-${Number(local.id)}`)?.scrollIntoView({behavior:"smooth", block:"start"})}>✨ {T("Открыть автоподбор")}</McBtn>
             </div>
           </section>
@@ -4294,6 +4306,8 @@ function LeadModal({lead,setLeads,events=[],setEvents,setHelp,help,onClose,role,
         </main>
       </div>
 
+      {/* 22.12: вторичка для клиента — прямо в карточке, варианты сами по фильтрам из карточки (цена строго не выше бюджета) */}
+      {isDbLeadId(lead.id) && <ClientMatch inline lead={local} properties={properties} currentProfile={currentProfile} agencyName={agencyName} lang={lang} onClose={()=>{}}/>}
       {/* автоподбор и новые подходящие объекты — на всю ширину */}
       <AutoMatchBlock lead={lead} role={role} currentProfile={currentProfile} properties={properties} agencyName={agencyName} lang={lang} onOpenProperty={onOpenProperty}/>
       {isDbLeadId(lead.id) && <LeadObjectMatches leadId={Number(lead.id)} om={om} lang={lang} properties={properties} onOpenLead={onOpenLead} onOpenProperty={onOpenProperty}/>}
