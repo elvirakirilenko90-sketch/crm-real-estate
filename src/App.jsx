@@ -3717,6 +3717,7 @@ async function amAutoAnalytics(leadId, prof, m, results=[]){
   return rows.length;
 }
 
+const AM_AUTO = new Map(); // leadId → {refresh, ana}: автопересчёт и автопоиск на площадках — один раз за сессию
 function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="", lang="ru", onOpenProperty}){
   const leadId = isDbLeadId(lead.id) ? Number(lead.id) : null;
   const isAdmin = role === "Администратор директор" || role === "Администратор тех отдел";
@@ -3749,7 +3750,9 @@ function AutoMatchBlock({lead, role, currentProfile, properties=[], agencyName="
   }, [leadId]);
   useEffect(() => { load(); }, [load]);
   // 22.12: вторичка сама — параметры из заметки (сервер), затем поиск на площадках один раз; при снятой галочке «Вторинка» не запускается
-  const autoRef = useRef({refresh:false, ana:false}); const [autoBusy,setAutoBusy] = useState("");
+  // флаги запуска — на клиента и на сессию (блок на экране пересоздаётся; иначе пересчёт шёл по кругу и до площадок не доходил)
+  const autoRef = useRef(null); if(!autoRef.current){ autoRef.current = AM_AUTO.get(leadId) || {refresh:false, ana:false}; AM_AUTO.set(leadId, autoRef.current); }
+  const [autoBusy,setAutoBusy] = useState("");
   useEffect(() => {
     if(!loaded || !m || !mk || mk.show_secondary === false || busy) return;
     if(["awaiting_params","none"].includes(m.status) && !autoRef.current.refresh){ // параметры из заметки → пересчёт при открытии карточки autoRef.current.refresh = true; setAutoBusy("params");
