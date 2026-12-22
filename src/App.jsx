@@ -2297,7 +2297,7 @@ function ClientMatch({lead, properties=[], currentProfile, agencyName, lang, onC
 
   if(inline && secOff) return <section id="cm-inline" className="card" style={{borderTop:"6px solid #a1a1aa"}}><b>🔑 {tr(lang,"Вторичка для клиента")}</b><p className="muted" style={{margin:"6px 0 0"}}>{tr(lang,"Вторичка выключена для этого клиента (галочка «Вторинка» в автоподборе).")}</p></section>;
   const body = <>
-    {inline ? <div className="row"><h2 style={{margin:0}}>🔑 {tr(lang,"Вторичка для клиента")}</h2>{market.loading ? <small className="muted">⏳ {tr(lang,"ищу…")}</small> : null}</div>
+    {inline ? <div className="row"><h2 style={{margin:0}}>🔑 {tr(lang,"Вторичка для клиента")}</h2>{market?.loading ? <small className="muted">⏳ {tr(lang,"ищу…")}</small> : null}</div>
       : <div className="row"><h2>{tr(lang,"Подбор объектов")}</h2><button className="icon" onClick={onClose}>×</button></div>}
     <p className="muted" style={{marginTop:0}}>{lead.name} · {tr(lang,"фильтры взяты из карточки клиента — поменяйте любой, варианты обновятся сами")}</p>
     <div className="matchCriteria">
