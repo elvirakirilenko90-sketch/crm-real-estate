@@ -52,7 +52,7 @@ const themeOptions = [
 
 const translations = {
   uk: {
-    "Инструменты":"Інструменти", "Лента":"Стрічка", "Лента новостей":"Стрічка новин", "Канбан и клиенты":"Канбан і клієнти", "Клиенты":"Клієнти", "Календарь":"Календар", "Вторичка":"Вторинна нерухомість", "Объекты":"Об'єкти", "Аналитика":"Аналітика", "Помощь менеджерам":"Допомога менеджерам", "Доступы":"Доступи", "Ещё":"Ще", "Еще":"Ще", "Поиск по CRM...":"Пошук по CRM...", "Моё агентство":"Моє агентство",
+    "Удалить клиента":"Видалити клієнта", "Клиент со всей историей, подборками и событиями попадёт в «Корзину» — его можно восстановить.":"Клієнт з усією історією, добірками та подіями потрапить у «Кошик» — його можна відновити.", "Не удалось удалить":"Не вдалося видалити", "Корзина":"Кошик", "Корзина клиентов":"Кошик клієнтів", "Удалённые клиенты хранятся здесь со всей историей, подборками и событиями. Восстановить можно в любой момент.":"Видалені клієнти зберігаються тут з усією історією, добірками та подіями. Відновити можна будь-коли.", "Корзина пуста":"Кошик порожній", "Удалил(а)":"Видалив(ла)", "Восстановить":"Відновити", "Восстановить клиента":"Відновити клієнта", "Не удалось восстановить":"Не вдалося відновити", "Инструменты":"Інструменти", "Лента":"Стрічка", "Лента новостей":"Стрічка новин", "Канбан и клиенты":"Канбан і клієнти", "Клиенты":"Клієнти", "Календарь":"Календар", "Вторичка":"Вторинна нерухомість", "Объекты":"Об'єкти", "Аналитика":"Аналітика", "Помощь менеджерам":"Допомога менеджерам", "Доступы":"Доступи", "Ещё":"Ще", "Еще":"Ще", "Поиск по CRM...":"Пошук по CRM...", "Моё агентство":"Моє агентство",
     "Создать клиента":"Створити клієнта", "Сохранить клиента":"Зберегти клієнта", "Имя клиента":"Ім'я клієнта", "Телефон":"Телефон", "Источник":"Джерело", "Статус":"Статус", "Следующий контакт":"Наступний контакт", "Ответственный менеджер":"Відповідальний менеджер", "Заметки менеджера":"Нотатки менеджера", "История работы с клиентом":"Історія роботи з клієнтом", "Добавить комментарий в историю":"Додати коментар в історію", "Помощь директора":"Допомога директора", "Вопрос директору...":"Питання директору...", "Помощь менеджеру":"Допомога менеджеру", "Сохранены изменения":"Зміни збережено", "Задать вопрос директору":"Поставити питання директору", "Ответ директора":"Відповідь директора",
     "Новый Лид":"Новий лід", "Первый контакт":"Перший контакт", "В работе":"У роботі", "Назначена встреча":"Призначена зустріч", "Проведена встреча":"Зустріч проведено", "Думает":"Думає", "Задаток":"Завдаток", "Сделка":"Угода", "Отказ":"Відмова", "Отложили":"Відклали",
     "Звонок":"Дзвінок", "Встреча":"Зустріч", "Показ":"Показ", "Задача":"Завдання", "Дата следующего касания":"Дата наступного контакту", "Время":"Час", "Название":"Назва", "Напомнить за":"Нагадати за", "Звук":"Звук", "Сохранить событие":"Зберегти подію", "Редактировать":"Редагувати", "Удалить":"Видалити", "Открыть":"Відкрити", "Закрыть":"Закрити", "Сохранить":"Зберегти", "Отправить":"Надіслати", "Добавить":"Додати",
@@ -3089,6 +3089,16 @@ function LeadsHub({setEvents, leads, setLeads, onOpen, currentProfile, role, use
   const [showSettings,setShowSettings] = useState(false); const [peek,setPeek] = useState(null); const [phone,setPhone] = useState(null);
   const [sel,setSel] = useState(new Set()); const [mobileStage,setMobileStage] = useState(null); const [limit,setLimit] = useState({});
   const [showF,setShowF] = useState(false);
+  const [showTrash,setShowTrash] = useState(false);
+  // удаление клиента (только админ): клиент со всей историей уходит в «Корзину», его можно восстановить
+  const trashLead = async (l) => {
+    if(!isAdmin) return;
+    if(!window.confirm(`${T("Удалить клиента")} «${l.name || T("Без имени")}» (№${l.id})?\n\n${T("Клиент со всей историей, подборками и событиями попадёт в «Корзину» — его можно восстановить.")}`)) return;
+    const {data, error} = await supabase.rpc("lead_trash", {p_lead: l.id});
+    if(error || !data?.ok){ alert(T("Не удалось удалить")+": "+(error?.message || "")); return; }
+    setLeads(prev => prev.filter(x => String(x.id) !== String(l.id)));
+    setPeek(p => p && String(p.l.id) === String(l.id) ? null : p);
+  };
   // фильтр по ЖК: список ЖК из «Новобудов» + клиенты, которым уже отправляли квартиры этого ЖК (история «🏗 ЖК — …»)
   const [dateF,setDateF] = useState({field:"created", period:"all", from:"", to:""});
   const [zkF,setZkF] = useState("Все"); const [zkList,setZkList] = useState([]); const [zkSent,setZkSent] = useState(null);
@@ -3197,6 +3207,8 @@ function LeadsHub({setEvents, leads, setLeads, onOpen, currentProfile, role, use
       <div style={{flex:1, minWidth:0}}><b style={{display:"block", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{x.l.name || T("Без имени")}</b>
         {x.state && s.colors && <span className="lhStateTxt" style={{fontSize:12, fontWeight:800, color:LH_STATE[x.state][0]}}>{T(LH_STATE[x.state][1])}</span>}
         {st === "__all" && <span style={{fontSize:12, fontWeight:800, opacity:.75, display:"block"}}>{T("Этап")}: {T(lhCanon(x.l.status))}</span>}</div>
+      {isAdmin && <button type="button" className="lhTrashBtn" title={T("Удалить клиента")} aria-label={T("Удалить клиента")} onClick={e=>{e.stopPropagation(); trashLead(x.l);}}
+        style={{flex:"0 0 auto", width:34, height:34, borderRadius:10, border:"1px solid var(--line, #3f3f46)", background:"transparent", color:"#f87171", fontSize:16, cursor:"pointer", display:"grid", placeItems:"center", padding:0}}>🗑</button>}
     </div>
     {!x.p.budget && lhAmountOf(search) > 0 && lhNoteAmounts(x.l.notes).length > 0 && <span style={{fontSize:13, fontWeight:800, color:MC.blue.c}}>💰 {T("из описания")}: {lhNoteAmounts(x.l.notes).map(([a,b]) => a === b ? amMoney(Math.round(a)) : `${amMoney(Math.round(a))}–${amMoney(Math.round(b))}`).join(", ")}</span>}
     <div className="lhFields" style={{display:"flex", flexWrap:"wrap", gap:"4px 10px", fontSize:13}}>{s.fields.slice(0,8).map(k => field(x,k))}</div>
@@ -3394,6 +3406,7 @@ function LeadsHub({setEvents, leads, setLeads, onOpen, currentProfile, role, use
     <div className="lhNoWrap" style={{display:"flex", gap:8, alignItems:"center"}}>
       <h2 style={{margin:0, flex:"1 1 auto"}}>{T("Лиды")} <span className="lhSub" style={{fontSize:15}}>{filtered.length}{filtered.length!==leads.length?` / ${leads.length}`:""}</span></h2>
       <McBtn tone="plain" className="lhGold" title={T("Настроить отображение")} aria-label={T("Настроить отображение")} onClick={()=>setShowSettings(true)}>⚙{narrow?"":" "+T("Настроить отображение")}</McBtn>
+      {isAdmin && <McBtn tone="plain" title={T("Корзина")} aria-label={T("Корзина")} onClick={()=>setShowTrash(true)}>🗑{narrow?"":" "+T("Корзина")}</McBtn>}
       <McBtn tone="lime" onClick={create}>+ {T("Клиент")}</McBtn>
     </div>
     <div className="lhSwitch lhNoWrap" role="tablist" aria-label={T("Формат отображения")} style={{display:"flex", gap:8, padding:"4px 2px", margin:"12px 0"}}>
@@ -3421,10 +3434,41 @@ function LeadsHub({setEvents, leads, setLeads, onOpen, currentProfile, role, use
     </div>
     {views[s.view] ? views[s.view]() : kanban()}
     {showSettings && <LeadsViewSettings V={V} isAdmin={isAdmin} lang={lang} onClose={()=>setShowSettings(false)}/>}
+    {showTrash && isAdmin && <LeadsTrash lang={lang} onClose={()=>setShowTrash(false)} onRestored={async id => {
+      const {data} = await supabase.from("leads").select("*").eq("id", id).maybeSingle();
+      if(data) setLeads(prev => prev.some(x => String(x.id) === String(id)) ? prev : [data, ...prev]);
+    }}/>}
     {nextFor && <NextContactPicker lang={lang} withType title={nextFor.bulk ? T("Следующее действие для выбранных") : T("Запланировать действие")} value={nextFor.lead ? nextFor.lead.nextContact : ""} onClose={()=>setNextFor(null)} onSave={saveNext}/>}
     {peek && <LeadPeek x={peek} lang={lang} om={om} profile={currentProfile} onBudgetSaved={() => reloadBrief(true)} onClose={()=>setPeek(null)} onOpenFull={tab=>openFull(peek.l, tab)} onCall={()=>setPhone(peek.l.phone)} onTask={()=>setNext(peek.l)} onStage={st=>{ moveTo(peek.l, st); setPeek({...peek, l:{...peek.l, status:st}}); }} stagesList={allStages}/>}
     {phone && <Contact phone={phone} onClose={()=>setPhone(null)}/>}
   </main>;
+}
+
+// «Корзина» удалённых клиентов: видит только администратор; восстановление возвращает клиента со всей историей
+function LeadsTrash({lang="ru", onClose, onRestored}){
+  const T = t => tr(lang, t);
+  const [rows,setRows] = useState(null); const [busy,setBusy] = useState(null); const [err,setErr] = useState("");
+  const load = async () => { const {data, error} = await supabase.rpc("lead_trash_list"); if(error) setErr(error.message); setRows(data || []); };
+  useEffect(() => { load(); }, []);
+  const restore = async r => {
+    if(!window.confirm(`${T("Восстановить клиента")} «${r.lead_name || T("Без имени")}»?`)) return;
+    setBusy(r.id); const {data, error} = await supabase.rpc("lead_restore", {p_trash: r.id}); setBusy(null);
+    if(error || !data?.ok){ alert(T("Не удалось восстановить")+": "+(error?.message || data?.error || "")); return; }
+    await onRestored?.(r.lead_id); load();
+  };
+  const fmt = d => d ? new Date(d).toLocaleString(lang==="uk"?"uk-UA":lang==="en"?"en-GB":"ru-RU", {day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit"}) : "";
+  return <div className="modal" onClick={onClose}><div className="sheet" onClick={e=>e.stopPropagation()} style={{maxWidth:560, width:"100%", display:"grid", gap:10}}>
+    <div style={{display:"flex", alignItems:"center", gap:8}}><h3 style={{margin:0, flex:1}}>🗑 {T("Корзина клиентов")}</h3><button className="btn" onClick={onClose}>✕</button></div>
+    <small style={{opacity:.8}}>{T("Удалённые клиенты хранятся здесь со всей историей, подборками и событиями. Восстановить можно в любой момент.")}</small>
+    {err && <div style={{color:"#f87171"}}>{err}</div>}
+    {rows === null ? <div>{T("Загрузка…")}</div> : rows.length === 0 ? <div style={{opacity:.75}}>{T("Корзина пуста")}</div> :
+      <div style={{display:"grid", gap:8, maxHeight:"60vh", overflowY:"auto"}}>{rows.map(r => <div key={r.id} style={{display:"grid", gridTemplateColumns:"minmax(0,1fr) auto", gap:8, alignItems:"center", padding:10, borderRadius:12, border:"1px solid var(--line, #3f3f46)"}}>
+        <div style={{minWidth:0}}><b style={{display:"block", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>{r.lead_name || T("Без имени")} <span style={{opacity:.6, fontWeight:600}}>№{r.lead_id}</span></b>
+          <small style={{opacity:.75, display:"block"}}>{[r.phone, r.lead_stage && T(r.lead_stage), r.manager_name].filter(Boolean).join(" · ")}</small>
+          <small style={{opacity:.6, display:"block"}}>{T("Удалил(а)")}: {r.deleted_by || "—"} · {fmt(r.deleted_at)}</small></div>
+        <button className="btn primary" disabled={busy===r.id} onClick={()=>restore(r)}>{busy===r.id ? "…" : "↩ "+T("Восстановить")}</button>
+      </div>)}</div>}
+  </div></div>;
 }
 
 function LeadsViewSettings({V, isAdmin, lang="ru", onClose}){
