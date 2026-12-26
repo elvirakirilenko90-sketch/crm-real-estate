@@ -24,7 +24,7 @@ export function windows(a){
   let s = 0;
   while(s < a.length){
     let e = a.length;
-    if(a.length - s > 28 * SR){ let best = Infinity; for(let i = s + 18 * SR; i < s + 28 * SR; i += F){ const r = rms(i); if(r < best){ best = r; e = i + F / 2; } } }
+    if(a.length - s > 28 * SR){ let best = Infinity; for(let i = s + 23 * SR; i < s + 28 * SR; i += F){ const r = rms(i); if(r < best){ best = r; e = i + F / 2; } } }
     let loud = 0; for(let i = s; i < e; i += F) loud = Math.max(loud, rms(i));
     if(loud > 0.004 && e - s > SR / 4) out.push([s, e]);
     s = e;
@@ -36,6 +36,7 @@ export function clean(chunks, off, dur){
   const w = []; let last = 0;
   for(const c of chunks || []){
     const t = String(c.text || "").trim(); if(!t) continue;
+    if(w.length && /^-[\p{L}\p{N}]/u.test(t)){ const q = w[w.length - 1]; q.word += t; if(c.timestamp?.[1]) q.end = +(Math.min(dur, c.timestamp[1]) + off).toFixed(2); continue; } // «устно» + «-разговорная»
     const s = Math.min(dur, Math.max(last, c.timestamp?.[0] ?? last)); const e = Math.min(dur, Math.max(s + 0.05, c.timestamp?.[1] ?? s + 0.3)); last = s;
     w.push({start:+(s + off).toFixed(2), end:+(e + off).toFixed(2), word:t});
   }
