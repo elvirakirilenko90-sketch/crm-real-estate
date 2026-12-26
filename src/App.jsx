@@ -31,9 +31,11 @@ const LLMS = {
   xai: {label:"Grok (xAI) — по балансу API", model:"grok-4-fast", url:"https://console.x.ai"},
   mistral: {label:"Mistral", model:"mistral-medium-latest", url:"https://console.mistral.ai/api-keys"},
 };
-const CFG0 = {stt:"local", sttKey:"", llm:"groq", llmKey:"", llmModel:"", v:2};
+// Телефон и планшет не вмещают модель (~760 МБ): браузер закрывает вкладку. Там речь распознаёт сервер (Groq / OpenAI).
+const PHONE = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const CFG0 = {stt:PHONE ? "groq" : "local", sttKey:"", llm:"groq", llmKey:"", llmModel:"", v:2};
 // v:2 — распознавание на устройстве стало основным; у кого был выбран Groq, переключаем один раз (ключ остаётся для выбора моментов)
-const loadCfg = () => { try { const c = JSON.parse(localStorage.getItem("reels_keys") || "{}"); return {...CFG0, ...c, stt:c.v === 2 || c.stt === "openai" ? c.stt || "local" : "local", v:2}; } catch { return {...CFG0}; } };
+const loadCfg = () => { try { const c = JSON.parse(localStorage.getItem("reels_keys") || "{}"); return {...CFG0, ...c, stt:PHONE ? (c.stt === "openai" ? "openai" : "groq") : c.v === 2 || c.stt === "openai" ? c.stt || "local" : "local", v:2}; } catch { return {...CFG0}; } };
 const needKey = (c) => c.stt === "local" && c.llm !== "groq" ? !c.llmKey : !c.sttKey; // какого ключа не хватает для запуска
 // Распознавание на устройстве: воркер живёт между запусками, чтобы не загружать модель заново
 let sttW = null, sttN = 0;
@@ -422,10 +424,10 @@ export default function App(){
       <ol style={{margin:0, paddingLeft:20, lineHeight:1.6, fontSize:14}}>
         <li>{L("Откройте", "Відкрийте")} <a href="https://console.groq.com/keys" target="_blank" rel="noreferrer" style={{fontWeight:800}}>console.groq.com/keys ↗</a> {L("и войдите (через Google — 1 минута, без карты)", "і увійдіть (через Google — 1 хвилина, без картки)")}</li>
         <li>Create API Key → {L("скопируйте ключ", "скопіюйте ключ")} (gsk_…) → {L("вставьте ниже", "вставте нижче")}</li>
-        <li>{L("Речь распознаётся на этом устройстве — без лимита минут. Ключ нужен, чтобы ИИ выбирал моменты по тексту. (Groq распознаёт сам лишь до 30 минут эфира в час.)", "Мова розпізнається на цьому пристрої — без ліміту хвилин. Ключ потрібен, щоб ШІ обирав моменти за текстом. (Groq сам розпізнає лише до 30 хвилин ефіру за годину.)")}</li></ol>
+        <li>{PHONE ? L("На телефоне речь распознаёт Groq: бесплатно до 30 минут эфира в час. Длинные эфиры — на компьютере в Chrome (без лимита) или через OpenAI Whisper.", "На телефоні мову розпізнає Groq: безкоштовно до 30 хвилин ефіру за годину. Довгі ефіри — на комп'ютері в Chrome (без ліміту) або через OpenAI Whisper.") : L("Речь распознаётся на этом устройстве — без лимита минут. Ключ нужен, чтобы ИИ выбирал моменты по тексту. (Groq распознаёт сам лишь до 30 минут эфира в час.)", "Мова розпізнається на цьому пристрої — без ліміту хвилин. Ключ потрібен, щоб ШІ обирав моменти за текстом. (Groq сам розпізнає лише до 30 хвилин ефіру за годину.)")}</li></ol>
       <label style={{display:"grid", gap:4, fontSize:13, color:MUTED}}>{L("Распознавание речи", "Розпізнавання мови")}
         <div style={{display:"flex", gap:8, flexWrap:"wrap"}}>
-          <select className="input" style={{width:"auto"}} value={draft.stt} onChange={e => setDraft(d => ({...d, stt:e.target.value}))}><option value="local">{L("На этом устройстве (без лимитов)", "На цьому пристрої (без лімітів)")}</option><option value="groq">Groq Whisper ({L("до 30 мин/час", "до 30 хв/год")})</option><option value="openai">OpenAI Whisper</option></select>
+          <select className="input" style={{width:"auto"}} value={draft.stt} onChange={e => setDraft(d => ({...d, stt:e.target.value}))}>{!PHONE && <option value="local">{L("На этом устройстве (без лимитов)", "На цьому пристрої (без лімітів)")}</option>}<option value="groq">Groq Whisper ({L("до 30 мин/час", "до 30 хв/год")})</option><option value="openai">OpenAI Whisper</option></select>
           {!(draft.stt === "local" && draft.llm !== "groq") && <input className="input" style={{flex:1, minWidth:200}} type="password" autoComplete="off" placeholder={draft.stt === "openai" ? "sk-…" : L("ключ Groq: gsk_…", "ключ Groq: gsk_…")} value={draft.sttKey} onChange={e => setDraft(d => ({...d, sttKey:e.target.value}))}/>}</div></label>
       <label style={{display:"grid", gap:4, fontSize:13, color:MUTED}}>{L("ИИ, который выбирает моменты по смыслу", "ШІ, який обирає моменти за змістом")}
         <select className="input" value={draft.llm} onChange={e => setDraft(d => ({...d, llm:e.target.value, llmModel:""}))}>{Object.entries(LLMS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></label>
