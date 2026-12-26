@@ -2,10 +2,11 @@
 // Модель скачивается один раз и остаётся в кеше браузера. Ответ — в том же виде, что у /api/stt: фразы и слова с таймингом.
 const LIB = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
 const SR = 16000;
-let pipe = null, loading = null;
+const LANG = {ru:"russian", uk:"ukrainian", en:"english"};
+let pipe = null, loading = null, Tensor = null;
 
 async function load(id){
-  const { pipeline, env } = await import(LIB);
+  const lib = await import(LIB); const { pipeline, env } = lib; Tensor = lib.Tensor;
   env.allowLocalModels = false;
   let gpu = false; try { gpu = !!(await navigator.gpu?.requestAdapter()); } catch {}
   const id0 = gpu ? "whisper-large-v3-turbo_timestamped" : "whisper-small_timestamped";
@@ -18,6 +19,15 @@ async function load(id){
     ? await pipeline("automatic-speech-recognition", "onnx-community/whisper-large-v3-turbo_timestamped", {device:"webgpu", dtype:{encoder_model:"q4", decoder_model_merged:"q4"}, progress_callback})
     : await pipeline("automatic-speech-recognition", "onnx-community/whisper-small_timestamped", {device:"wasm", dtype:"q8", progress_callback});
   return gpu;
+}
+
+// Язык речи: один шаг модели, сравниваем вероятности русского, украинского и английского.
+async function detect(audio){
+  const id = (t) => pipe.tokenizer.model.tokens_to_ids.get(`<|${t}|>`);
+  const { input_features } = await pipe.processor(audio);
+  const { logits } = await pipe.model({ input_features, decoder_input_ids:new Tensor("int64", BigInt64Array.from([BigInt(id("startoftranscript"))]), [1, 1]) });
+  const v = logits.data.slice(-logits.dims.at(-1));
+  return Object.keys(LANG).reduce((a, l) => v[id(l)] > v[id(a)] ? l : a, "ru");
 }
 
 // Режем звук на окна до 28 с по самому тихому месту, чтобы не разрубать слова.
@@ -62,16 +72,17 @@ export function phrases(words){
 }
 
 self.onmessage = async (ev) => {
-  const { id, audio, lang } = ev.data;
+  const { id, audio } = ev.data; let lang = ev.data.lang;
   try {
     if(!pipe){ loading = loading || load(id); try { await loading; } catch(e) { loading = null; throw new Error("Не загрузилась модель распознавания: " + (e?.message || e)); } postMessage({id, t:"ready"}); }
     const words = [], wins = windows(audio);
+    if(!LANG[lang] && wins.length) try { lang = await detect(audio.slice(...wins[Math.min(1, wins.length - 1)])); } catch { lang = LANG[ev.data.fallback] ? ev.data.fallback : "ru"; }
     for(let i = 0; i < wins.length; i++){
       const [s, e] = wins[i];
-      const r = await pipe(audio.slice(s, e), {language:lang === "uk" ? "ukrainian" : "russian", task:"transcribe", return_timestamps:"word"});
+      const r = await pipe(audio.slice(s, e), {language:LANG[lang], task:"transcribe", return_timestamps:"word"});
       const got = clean(r.chunks, s / SR, (e - s) / SR); words.push(...got);
       postMessage({id, t:"run", part:(i + 1) / wins.length, text:got.map(x => x.word).join(" ").slice(-160)});
     }
-    postMessage({id, t:"done", ok:true, words, segments:phrases(words)});
+    postMessage({id, t:"done", ok:true, language:lang, words, segments:phrases(words)});
   } catch(e) { postMessage({id, t:"done", ok:false, error:String(e?.message || e).slice(0, 300)}); }
 };

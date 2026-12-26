@@ -48,7 +48,7 @@ async function localStt(mp3, lang, onMsg){
     const stop = () => { sttW.terminate(); sttW = null; };
     sttW.onerror = (e) => { stop(); done({ok:false, error:"Распознавание на устройстве остановилось: " + (e.message || "ошибка")}); };
     sttW.onmessage = ({data:d}) => { if(d.id !== id) return; if(d.t !== "done") return onMsg(d); if(!d.ok) stop(); done(d); };
-    sttW.postMessage({id, audio, lang}, [audio.buffer]);
+    sttW.postMessage({id, audio, lang, fallback:document.documentElement.lang}, [audio.buffer]);
   });
 }
 const PLAN_SYSTEM = (lang) => `Ты — опытный монтажёр коротких вертикальных видео (Reels, TikTok, Shorts) для агентства недвижимости (Одесса).
@@ -69,6 +69,7 @@ const PLAN_SYSTEM = (lang) => `Ты — опытный монтажёр коро
    - "why": почему этот момент цепляет (одно предложение).
 Пиши заголовок, название и текст поста на языке эфира${lang === "uk" ? " (если язык смешанный — по-украински)" : ""}.
 Ответ — строго один JSON-объект: {"clips":[{"from":id,"to":id,"hook":"…","title":"…","caption":"…","keywords":["…"],"emoji":"…","score":8,"why":"…"}]}`;
+const langOf = (x) => ({ru:"ru", russian:"ru", uk:"uk", ukrainian:"uk", en:"en", english:"en"})[String(x || "").toLowerCase()];
 const parseJson = (t) => { const a = String(t).indexOf("{"), b = String(t).lastIndexOf("}"); if(a < 0 || b <= a) return null; try { return JSON.parse(String(t).slice(a, b + 1)); } catch { return null; } };
 
 // ---------- ffmpeg.wasm в своём воркере (ядро с CDN, файл подключается через WORKERFS — без копии в память) ----------
@@ -148,37 +149,79 @@ function drawFrame(g, W, H, video, small, clip, t, st){
     const dh = W / ar; g.drawImage(video, 0, (H - dh) / 2 - H * 0.02, W, dh);
   }
   const k = W / 1080;
-  // заголовок по смыслу ролика
-  const showHook = clip.hook && (st.hookAll || t - clip.t0 < 5);
-  if(showHook){
-    g.font = `900 ${Math.round(62 * k)}px Montserrat, Arial, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
-    const text = `${clip.hook}${clip.emoji ? " " + clip.emoji : ""}`;
-    const lines = wrap(g, text, W * 0.84).slice(0, 3); const lh = 78 * k; const y0 = H * 0.115;
-    const bw = Math.min(W * 0.92, Math.max(...lines.map(l => g.measureText(l).width)) + 60 * k); const bh = lines.length * lh + 34 * k;
-    g.fillStyle = GOLD; roundRect(g, (W - bw) / 2, y0 - 17 * k, bw, bh, 26 * k); g.fill();
-    g.fillStyle = INK; lines.forEach((l, i) => g.fillText(l, W / 2, y0 + lh * i + lh / 2));
-  }
-  // субтитры: текущая группа, звучащее слово — жёлтым, ключевые слова — зелёным
-  const grp = clip.groups.find(x => t >= x.s - 0.05 && t <= x.e + 0.1);
-  if(grp){
-    const fs = Math.round(70 * k); g.font = `900 ${fs}px Montserrat, Arial, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`; g.textAlign = "left"; g.textBaseline = "middle";
-    const items = grp.words.map(w => ({w, txt:st.upper ? w.w.toUpperCase() : w.w}));
-    const space = g.measureText(" ").width; const maxW = W * 0.86; const lines = [[]]; let lw = 0;
-    for(const it of items){ it.wd = g.measureText(it.txt).width; if(lw + it.wd > maxW && lines[lines.length - 1].length){ lines.push([]); lw = 0; } lines[lines.length - 1].push(it); lw += it.wd + space; }
-    const lh = fs * 1.22; const yBase = H * (st.subY || 0.72) - (lines.length - 1) * lh / 2;
-    g.lineJoin = "round";
-    lines.forEach((ln, li) => {
-      const total = ln.reduce((a, it) => a + it.wd, 0) + space * (ln.length - 1); let x = (W - total) / 2; const y = yBase + li * lh;
-      for(const it of ln){
-        const active = t >= it.w.s - 0.03 && t <= it.w.e + 0.05; const key = clip.keyset.has(norm(it.w.w));
-        g.lineWidth = 14 * k; g.strokeStyle = "rgba(0,0,0,.92)"; g.strokeText(it.txt, x, y);
-        g.fillStyle = active ? GOLD : key ? GREEN : "#fff"; g.fillText(it.txt, x, y);
-        x += it.wd + space;
-      }
-    });
-  }
-  if(st.brand){ g.font = `800 ${Math.round(30 * k)}px Montserrat, Arial, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "rgba(255,255,255,.75)"; g.fillText(st.brand, W / 2, H * 0.955); }
+  drawText(g, W, H, clip, t, st);
 }
+const FONT = 'Montserrat, Arial, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+const STYLE0 = {mode:"blur", shift:0, hookAll:true, upper:false, subY:0.72, brand:"Прайд", sub:"classic", anim:"pop", accent:GOLD, size:1, hook:"accent", hookIn:"fly"};
+const easeOut = (p) => 1 - Math.pow(1 - p, 3), easeBack = (p) => 1 + 2.7 * Math.pow(p - 1, 3) + 1.7 * Math.pow(p - 1, 2); // плавно; с лёгким «перелётом»
+const inkOn = (c) => c === "#FF4D8D" ? "#fff" : INK;
+// Весь текст поверх видео: заголовок, субтитры, подпись. Этой же функцией рисуется живой пример в «Оформлении».
+function drawText(g, W, H, clip, t, st){
+  const k = W / 1080, A = st.accent || GOLD, at = t - clip.t0;
+  if(clip.hook && (st.hookAll || at < 5)){
+    g.font = `900 ${Math.round(62 * k)}px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle";
+    const lines = wrap(g, `${clip.hook}${clip.emoji ? " " + clip.emoji : ""}`, W * 0.84).slice(0, 3); const lh = 78 * k, y0 = H * 0.115;
+    const bw = Math.min(W * 0.92, Math.max(...lines.map(l => g.measureText(l).width)) + 60 * k), bh = lines.length * lh + 34 * k;
+    const p = Math.min(1, Math.max(0, at) / 0.45), cy = y0 - 17 * k + bh / 2;
+    g.save();
+    if(st.hookIn === "fly") g.translate(0, (easeBack(p) - 1) * (cy + bh)); // вылетает сверху
+    if(st.hookIn === "pop"){ const z = Math.max(0.01, easeBack(p)); g.translate(W / 2, cy); g.scale(z, z); g.translate(-W / 2, -cy); }
+    const bg = {accent:A, dark:"rgba(0,0,0,.82)", white:"#fff"}[st.hook];
+    if(bg){ g.fillStyle = bg; roundRect(g, (W - bw) / 2, y0 - 17 * k, bw, bh, 26 * k); g.fill(); }
+    g.lineJoin = "round"; g.lineWidth = 14 * k; g.strokeStyle = "rgba(0,0,0,.92)";
+    lines.forEach((l, n) => { const y = y0 + lh * n + lh / 2; if(!bg) g.strokeText(l, W / 2, y); g.fillStyle = st.hook === "accent" ? inkOn(A) : st.hook === "white" ? INK : st.hook === "dark" ? A : "#fff"; g.fillText(l, W / 2, y); });
+    g.restore();
+  }
+  const grp = clip.groups.find(x => t >= x.s - 0.05 && t <= x.e + 0.1);
+  if(grp) drawSubs(g, W, H, clip, grp, t, st, k, A);
+  if(st.brand){ g.font = `800 ${Math.round(30 * k)}px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "rgba(255,255,255,.75)"; g.fillText(st.brand, W / 2, H * 0.955); }
+}
+function drawSubs(g, W, H, clip, grp, t, st, k, A){
+  const one = st.sub === "word"; let list = grp.words;
+  if(one){ let n = 0; list.forEach((w, i) => { if(t >= w.s - 0.03) n = i; }); list = [list[n]]; } // крупно, по одному слову
+  let fs = Math.round(70 * k * (st.size || 1) * (one ? 1.6 : 1)); const font = () => { g.font = `900 ${fs}px ${FONT}`; }; font(); g.textAlign = "left"; g.textBaseline = "middle";
+  const items = list.map(w => ({w, txt:st.upper ? w.w.toUpperCase() : w.w})); const maxW = W * 0.86;
+  const widest = Math.max(...items.map(it => g.measureText(it.txt).width)); if(widest > maxW){ fs = Math.floor(fs * maxW / widest); font(); }
+  const space = g.measureText(" ").width * (st.sub === "box" ? 1.35 : 1); const lines = [[]]; let lw = 0;
+  for(const it of items){ it.wd = g.measureText(it.txt).width; if(lw + it.wd > maxW && lines[lines.length - 1].length){ lines.push([]); lw = 0; } lines[lines.length - 1].push(it); lw += it.wd + space; }
+  const lh = fs * (st.sub === "box" ? 1.36 : 1.22), y0 = H * (st.subY || 0.72) - (lines.length - 1) * lh / 2, cy = H * (st.subY || 0.72);
+  const width = (ln) => ln.reduce((a, it) => a + it.wd, 0) + space * (ln.length - 1);
+  const p = Math.min(1, Math.max(0, t - (one ? items[0].w.s - 0.03 : grp.s - 0.05)) / 0.2);
+  g.save(); g.lineJoin = "round";
+  if(st.anim === "pop"){ const z = 0.55 + 0.45 * easeBack(p); g.globalAlpha = Math.min(1, p * 2.5); g.translate(W / 2, cy); g.scale(z, z); g.translate(-W / 2, -cy); }
+  if(st.anim === "up"){ g.globalAlpha = Math.min(1, p * 2); g.translate(0, (1 - easeOut(p)) * 110 * k); }
+  if(st.sub === "plate"){ const mw = Math.max(...lines.map(width)); g.fillStyle = "rgba(0,0,0,.72)"; roundRect(g, (W - mw) / 2 - 34 * k, y0 - lh / 2 - 18 * k, mw + 68 * k, lines.length * lh + 36 * k, 28 * k); g.fill(); }
+  const KEY = A === GREEN ? GOLD : GREEN;
+  lines.forEach((ln, li) => {
+    let x = (W - width(ln)) / 2; const y = y0 + li * lh;
+    for(const it of ln){
+      const active = t >= it.w.s - 0.03 && t <= it.w.e + 0.05, said = t >= it.w.s - 0.03, key = clip.keyset.has(norm(it.w.w));
+      if(st.anim === "words" && !said){ x += it.wd + space; continue; }
+      g.save();
+      if(st.anim === "words"){ const z = 0.4 + 0.6 * easeBack(Math.min(1, (t - it.w.s + 0.03) / 0.18)), mx = x + it.wd / 2; g.translate(mx, y); g.scale(z, z); g.translate(-mx, -y); } // слово вылетает, когда звучит
+      const box = st.sub === "box" && active;
+      if(box){ g.fillStyle = A; roundRect(g, x - 16 * k, y - fs * 0.62, it.wd + 32 * k, fs * 1.2, 18 * k); g.fill(); }
+      else if(st.sub === "clean"){ g.fillStyle = "rgba(0,0,0,.6)"; g.fillText(it.txt, x + 3 * k, y + 5 * k); }
+      else if(st.sub !== "plate"){ g.lineWidth = (one ? 20 : 14) * k; g.strokeStyle = "rgba(0,0,0,.92)"; g.strokeText(it.txt, x, y); }
+      g.fillStyle = box ? inkOn(A) : st.sub === "karaoke" ? (said ? A : "#fff") : one ? (key ? KEY : A) : active ? A : key ? KEY : "#fff";
+      g.fillText(it.txt, x, y); g.restore();
+      x += it.wd + space;
+    }
+  });
+  g.restore();
+}
+// Живой пример оформления: та же отрисовка на условном фоне, по кругу
+function StylePreview({st, uk}){
+  const ref = useRef(null); const cur = useRef(st); cur.current = st;
+  useEffect(() => { loadFont(); let raf = 0; const g = ref.current.getContext("2d"), W = 270, H = 480, start = performance.now();
+    const words = (uk ? "Перший внесок лише десять відсотків. Решту платите частинами." : "Первый взнос всего десять процентов. Остальное платите частями.").split(" ").map((w, i) => ({s:0.5 + i * 0.42, e:0.5 + i * 0.42 + 0.38, w}));
+    const clip = {t0:0, hook:uk ? "Як купити без переплат?" : "Как купить без переплат?", emoji:"🏠", groups:groupWords(words), keyset:new Set(["десять"])};
+    const tick = () => { const t = ((performance.now() - start) / 1000) % 5; const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, "#5b7a8c"); bg.addColorStop(.55, "#8a7f72"); bg.addColorStop(1, "#3b4148"); g.fillStyle = bg; g.fillRect(0, 0, W, H); drawText(g, W, H, clip, t, cur.current); raf = requestAnimationFrame(tick); };
+    tick(); return () => cancelAnimationFrame(raf); }, [uk]);
+  return <canvas ref={ref} width={270} height={480} role="img" aria-label={uk ? "Приклад оформлення" : "Пример оформления"} style={{width:"clamp(112px,31vw,190px)", flex:"none", borderRadius:14, display:"block", position:"sticky", top:8}}/>;
+}
+const Chips = ({label, value, options, onChange}) => <div role="group" aria-label={label} style={{display:"grid", gap:5}}><span style={{fontSize:13, color:MUTED}}>{label}</span>
+  <div style={{display:"flex", gap:6, flexWrap:"wrap"}}>{options.map(([v, t]) => <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)} style={{...mini, minHeight:40, ...(value === v ? {background:GOLD, color:INK, borderColor:GOLD} : {})}}>{t}</button>)}</div></div>;
 function roundRect(g, x, y, w, h, r){ g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 
 // ---------- проигрывание / запись ролика ----------
@@ -252,7 +295,7 @@ export default function App(){
   const [file, setFile] = useState(null); const [url, setUrl] = useState(""); const [meta, setMeta] = useState(null);
   const [speech, setSpeech] = useState(""); const [topic, setTopic] = useState("");
   const [proj, setProj] = useState(null); const live = useRef(null); live.current = proj; const commit = (p) => { live.current = p; setProj(p); }; const [stage, setStage] = useState(""); const [heard, setHeard] = useState(""); const [pct, setPct] = useState(0); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
-  const [style, setStyle] = useState(() => { try { return {mode:"blur", shift:0, hookAll:true, upper:false, subY:0.72, brand:"Прайд", ...JSON.parse(localStorage.getItem("reels_style") || "{}")}; } catch { return {mode:"blur", shift:0, hookAll:true, upper:false, subY:0.72, brand:"Прайд"}; } });
+  const [style, setStyle] = useState(() => { try { return {...STYLE0, ...JSON.parse(localStorage.getItem("reels_style") || "{}")}; } catch { return {...STYLE0}; } }); const setS = (patch) => setStyle(s => ({...s, ...patch}));
   const [view, setView] = useState(null); // ролик в предпросмотре
   const [renders, setRenders] = useState({}); // id → {state, url, pct}
   const acRef = useRef(null); const stopRef = useRef(false); const prevCanvas = useRef(null); const fileRef = useRef(null);
@@ -274,7 +317,7 @@ export default function App(){
   // ИИ для нарезки: выбранный сервис; если у него не вышло — Groq тем же ключом, что распознаёт речь
   const askPlan = async (lines, a, b, want) => {
     const user = `Кусок эфира ${Math.round(a)}–${Math.round(b)} с.${topic ? ` Тема эфира: ${topic.slice(0, 200)}.` : ""} Найди до ${Math.min(Math.max(want, 1), 8)} лучших рилсов.\n\n${lines}`;
-    const sys = PLAN_SYSTEM(speech || lang);
+    const sys = PLAN_SYSTEM(speech || live.current?.lang || lang);
     const tries = [];
     const own = cfg.llm !== "groq" && cfg.llmKey ? [{provider:cfg.llm, key:cfg.llmKey, model:cfg.llmModel || LLMS[cfg.llm].model}] : [];
     tries.push(...own);
@@ -316,7 +359,7 @@ export default function App(){
         const b64 = await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1] || ""); fr.readAsDataURL(new Blob([rd.data], {type:"audio/mpeg"})); });
         let res = null;
         for(let a = 0; a < 6; a++){
-          res = cfg.stt === "local" ? await localStt(rd.data.buffer.slice(0), speech || lang, (m) => {
+          res = cfg.stt === "local" ? await localStt(rd.data.buffer.slice(0), speech || p.lang || "", (m) => {
             if(m.t === "load"){ const mb = `${(m.loaded / 1048576).toFixed(0)} / ${(m.total / 1048576).toFixed(0)} МБ`;
               setStage(m.cached ? L(`Открываю сохранённую модель (не скачивается заново): ${mb}`, `Відкриваю збережену модель (не завантажується заново): ${mb}`) : L(`Скачиваю модель, один раз: ${mb}`, `Завантажую модель, один раз: ${mb}`)); setPct(Math.round(m.loaded / m.total * 100)); return; }
             if(m.t === "ready"){ t0 = Date.now(); a0 = i / list.length; setStage(L("Модель готова. Распознаю первые полминуты…", "Модель готова. Розпізнаю перші пів хвилини…")); setPct(Math.round(a0 * 100)); return; }
@@ -331,7 +374,7 @@ export default function App(){
         const off = list[i].s; const segs = [...p.segments]; const words = [...p.words];
         for(const s of res.segments){ if((s.nsp > 0.6 && s.text.length < 60) || JUNK.test(s.text)) continue; segs.push({id:segs.length, start:+(s.start + off).toFixed(2), end:+(s.end + off).toFixed(2), text:s.text}); }
         for(const w of res.words) words.push({s:+(w.start + off).toFixed(2), e:+(w.end + off).toFixed(2), w:w.word});
-        p = {...p, clips:live.current?.clips || p.clips, segments:segs, words, done:i + 1}; commit(p);
+        p = {...p, lang:speech || langOf(res.language) || p.lang, clips:live.current?.clips || p.clips, segments:segs, words, done:i + 1}; commit(p);
         // рилсы показываем по ходу; если ИИ сейчас занят или в лимите — не ждём, вернёмся к этому окну позже
         if(i < list.length - 1) try { p = await plan(p, list[i].e); } catch { p = live.current; }
       }
@@ -446,10 +489,10 @@ export default function App(){
       <b>{L("1. Видео эфира", "1. Відео ефіру")}</b>
       <input ref={fileRef} type="file" accept="video/*,.mp4,.mov,.m4v,.webm,.mkv" style={{display:"none"}} onChange={e => pick(e.target.files?.[0])}/>
       <button style={{...btn(!file), justifySelf:"start"}} onClick={() => fileRef.current?.click()}>{file ? `🎞 ${file.name}` : L("📁 Выбрать видео", "📁 Обрати відео")}</button>
-      {file && <small style={{color:MUTED}}>{(file.size / 1048576).toFixed(0)} МБ{meta ? ` · ${fmt(meta.dur)} · ${meta.w}×${meta.h}${meta.w > meta.h ? L(" (горизонтальное)", " (горизонтальне)") : L(" (вертикальное)", " (вертикальне)")}` : ""}{proj?.segments?.length ? ` · ${L("расшифровка уже есть", "розшифровка вже є")}` : ""}</small>}
+      {file && <small style={{color:MUTED}}>{(file.size / 1048576).toFixed(0)} МБ{meta ? ` · ${fmt(meta.dur)} · ${meta.w}×${meta.h}${meta.w > meta.h ? L(" (горизонтальное)", " (горизонтальне)") : L(" (вертикальное)", " (вертикальне)")}` : ""}{proj?.segments?.length ? ` · ${L("расшифровка уже есть", "розшифровка вже є")}` : ""}{proj?.lang ? ` · ${L("язык", "мова")}: ${{ru:"русский", uk:"українська", en:"English"}[proj.lang]}` : ""}</small>}
       <div style={{display:"flex", gap:8, flexWrap:"wrap"}}>
         <label style={{display:"grid", gap:4, fontSize:13, color:MUTED}}>{L("Язык эфира", "Мова ефіру")}
-          <select className="input" style={{margin:0}} value={speech || (cfg.stt === "local" ? lang : "")} onChange={e => setSpeech(e.target.value)}>{cfg.stt !== "local" && <option value="">{L("Определить сам", "Визначити сам")}</option>}<option value="ru">Русский</option><option value="uk">Українська</option></select></label>
+          <select className="input" style={{margin:0}} value={speech} onChange={e => setSpeech(e.target.value)}><option value="">{L("Определить автоматически", "Визначити автоматично")}</option><option value="ru">Русский</option><option value="uk">Українська</option><option value="en">English</option></select></label>
         <label style={{display:"grid", gap:4, fontSize:13, color:MUTED, flex:1, minWidth:220}}>{L("О чём эфир (необязательно — помогает точнее)", "Про що ефір (необов'язково — допомагає точніше)")}
           <input className="input" style={{margin:0}} value={topic} onChange={e => setTopic(e.target.value)} placeholder={L("например: рассрочка в новостройках Одессы, ЖК Еллада", "наприклад: розстрочка в новобудовах Одеси, ЖК Еллада")}/></label>
       </div>
@@ -462,22 +505,35 @@ export default function App(){
       {err && <div role="alert" style={{background:"rgba(239,68,68,.12)", color:"#fca5a5", borderRadius:12, padding:"10px 12px", fontSize:14}}>{err}</div>}
     </section>
 
+    <section style={box}>
+      <details open={!clips.length}><summary style={{cursor:"pointer", fontWeight:700}}>{L("2. Оформление текста", "2. Оформлення тексту")}</summary>
+        <div style={{display:"flex", gap:14, alignItems:"flex-start", paddingTop:8, fontSize:14}}>
+          <StylePreview st={style} uk={uk}/>
+          <div style={{display:"grid", gap:12, flex:1, gridTemplateColumns:"minmax(0,1fr)"}}>
+            <Chips label={L("Субтитры", "Субтитри")} value={style.sub} onChange={v => setS({sub:v})} options={[["classic", L("Контур", "Контур")], ["box", L("Слово в плашке", "Слово в плашці")], ["karaoke", L("Караоке", "Караоке")], ["plate", L("Тёмная подложка", "Темна підкладка")], ["word", L("По одному слову", "По одному слову")], ["clean", L("Чистый", "Чистий")]]}/>
+            <Chips label={L("Как появляются субтитры", "Як з'являються субтитри")} value={style.anim} onChange={v => setS({anim:v})} options={[["pop", L("Вылет", "Виліт")], ["words", L("Слова по очереди", "Слова по черзі")], ["up", L("Снизу вверх", "Знизу вгору")], ["none", L("Без анимации", "Без анімації")]]}/>
+            <Chips label={L("Размер субтитров", "Розмір субтитрів")} value={style.size} onChange={v => setS({size:v})} options={[[0.82, L("Меньше", "Менше")], [1, L("Обычный", "Звичайний")], [1.2, L("Крупнее", "Більший")]]}/>
+            <div role="group" aria-label={L("Цвет акцента", "Колір акценту")} style={{display:"grid", gap:5}}><span style={{fontSize:13, color:MUTED}}>{L("Цвет акцента", "Колір акценту")}</span><div style={{display:"flex", gap:8, flexWrap:"wrap"}}>
+              {[[GOLD, L("жёлтый", "жовтий")], [GREEN, L("зелёный", "зелений")], ["#FF4D8D", L("розовый", "рожевий")], ["#38BDF8", L("голубой", "блакитний")], ["#FF8A3D", L("оранжевый", "помаранчевий")]].map(([c, n]) => <button key={c} type="button" aria-label={n} aria-pressed={style.accent === c} onClick={() => setS({accent:c})} style={{width:40, height:40, borderRadius:99, background:c, cursor:"pointer", border:style.accent === c ? "3px solid #fff" : "3px solid transparent"}}/>)}</div></div>
+            <Chips label={L("Заголовок", "Заголовок")} value={style.hook} onChange={v => setS({hook:v})} options={[["accent", L("Цветная плашка", "Кольорова плашка")], ["dark", L("Чёрная", "Чорна")], ["white", L("Белая", "Біла")], ["outline", L("Без плашки", "Без плашки")]]}/>
+            <Chips label={L("Как появляется заголовок", "Як з'являється заголовок")} value={style.hookIn} onChange={v => setS({hookIn:v})} options={[["fly", L("Вылетает сверху", "Вилітає згори")], ["pop", L("Выпрыгивает", "Вистрибує")], ["none", L("Сразу на экране", "Одразу на екрані")]]}/>
+            {meta && meta.w > meta.h && <label style={{display:"flex", gap:8, alignItems:"center", flexWrap:"wrap"}}>{L("Горизонтальное видео:", "Горизонтальне відео:")}
+              <select className="input" style={{margin:0, width:"auto"}} value={style.mode} onChange={e => setStyle(s => ({...s, mode:e.target.value}))}><option value="blur">{L("целиком, фон размытый", "повністю, фон розмитий")}</option><option value="crop">{L("на весь экран (обрезать края)", "на весь екран (обрізати краї)")}</option></select>
+              {style.mode === "crop" && <span>{L("сдвиг кадра", "зсув кадру")} <input type="range" min="-1" max="1" step="0.1" value={style.shift} onChange={e => setStyle(s => ({...s, shift:+e.target.value}))}/></span>}</label>}
+            <label style={{display:"flex", gap:8, alignItems:"center"}}><input type="checkbox" checked={style.hookAll} onChange={e => setStyle(s => ({...s, hookAll:e.target.checked}))}/>{L("Заголовок весь ролик (иначе — первые 5 секунд)", "Заголовок увесь ролик (інакше — перші 5 секунд)")}</label>
+            <label style={{display:"flex", gap:8, alignItems:"center"}}><input type="checkbox" checked={style.upper} onChange={e => setStyle(s => ({...s, upper:e.target.checked}))}/>{L("Субтитры ЗАГЛАВНЫМИ", "Субтитри ВЕЛИКИМИ")}</label>
+            <label style={{display:"flex", gap:8, alignItems:"center"}}>{L("Высота субтитров", "Висота субтитрів")} <input type="range" min="0.55" max="0.85" step="0.01" value={style.subY} onChange={e => setStyle(s => ({...s, subY:+e.target.value}))}/></label>
+            <label style={{display:"flex", gap:8, alignItems:"center"}}>{L("Подпись внизу", "Підпис унизу")} <input className="input" style={{margin:0, maxWidth:220}} value={style.brand} onChange={e => setStyle(s => ({...s, brand:e.target.value}))} placeholder={L("пусто — без подписи", "порожньо — без підпису")}/></label>
+          </div>
+        </div></details>
+    </section>
+
     {clips.length > 0 && <section style={box}>
       <div style={{display:"flex", gap:8, alignItems:"center", flexWrap:"wrap"}}>
-        <b style={{flex:1}}>{L("2. Рилсы", "2. Рілси")}: {clips.length} <small style={{color:MUTED, fontWeight:400}}>{L("— самые сильные сверху", "— найсильніші зверху")}</small></b>
+        <b style={{flex:1}}>{L("3. Рилсы", "3. Рілси")}: {clips.length} <small style={{color:MUTED, fontWeight:400}}>{L("— самые сильные сверху", "— найсильніші зверху")}</small></b>
         <button style={mini} onClick={replan} disabled={busy}>↻ {L("Подобрать заново", "Підібрати заново")}</button>
         <button style={btn(true)} disabled={busy} onClick={renderAll}>⬇ {L("Сохранить все отмеченные", "Зберегти всі позначені")} ({clips.filter(x => x.c.on).length})</button>
       </div>
-      <details><summary style={{cursor:"pointer", color:MUTED, fontWeight:700}}>🎨 {L("Оформление", "Оформлення")}</summary>
-        <div style={{display:"grid", gap:8, paddingTop:8, fontSize:14}}>
-          {meta && meta.w > meta.h && <label style={{display:"flex", gap:8, alignItems:"center", flexWrap:"wrap"}}>{L("Горизонтальное видео:", "Горизонтальне відео:")}
-            <select className="input" style={{margin:0, width:"auto"}} value={style.mode} onChange={e => setStyle(s => ({...s, mode:e.target.value}))}><option value="blur">{L("целиком, фон размытый", "повністю, фон розмитий")}</option><option value="crop">{L("на весь экран (обрезать края)", "на весь екран (обрізати краї)")}</option></select>
-            {style.mode === "crop" && <span>{L("сдвиг кадра", "зсув кадру")} <input type="range" min="-1" max="1" step="0.1" value={style.shift} onChange={e => setStyle(s => ({...s, shift:+e.target.value}))}/></span>}</label>}
-          <label style={{display:"flex", gap:8, alignItems:"center"}}><input type="checkbox" checked={style.hookAll} onChange={e => setStyle(s => ({...s, hookAll:e.target.checked}))}/>{L("Заголовок весь ролик (иначе — первые 5 секунд)", "Заголовок увесь ролик (інакше — перші 5 секунд)")}</label>
-          <label style={{display:"flex", gap:8, alignItems:"center"}}><input type="checkbox" checked={style.upper} onChange={e => setStyle(s => ({...s, upper:e.target.checked}))}/>{L("Субтитры ЗАГЛАВНЫМИ", "Субтитри ВЕЛИКИМИ")}</label>
-          <label style={{display:"flex", gap:8, alignItems:"center"}}>{L("Высота субтитров", "Висота субтитрів")} <input type="range" min="0.55" max="0.85" step="0.01" value={style.subY} onChange={e => setStyle(s => ({...s, subY:+e.target.value}))}/></label>
-          <label style={{display:"flex", gap:8, alignItems:"center"}}>{L("Подпись внизу", "Підпис унизу")} <input className="input" style={{margin:0, maxWidth:220}} value={style.brand} onChange={e => setStyle(s => ({...s, brand:e.target.value}))} placeholder={L("пусто — без подписи", "порожньо — без підпису")}/></label>
-        </div></details>
       {clips.map(({c, b}, i) => { const r = renders[b.id] || {};
         return <article key={c.id} style={{border:`1px solid ${c.on ? "rgba(245,197,24,.45)" : LINE}`, borderRadius:14, padding:12, display:"grid", gap:8, opacity:c.on ? 1 : .55}}>
           <div style={{display:"flex", gap:8, alignItems:"flex-start"}}>

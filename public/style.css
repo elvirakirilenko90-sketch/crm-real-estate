@@ -8,3 +8,5 @@ button{font:inherit}
 button:disabled{opacity:.5;cursor:default}
 summary{min-height:32px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+input[type=checkbox]{flex:none;width:20px;height:20px}
