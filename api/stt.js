@@ -4,6 +4,12 @@ const STT = {
   groq: { url: "https://api.groq.com/openai/v1/audio/transcriptions", model: "whisper-large-v3" },
   openai: { url: "https://api.openai.com/v1/audio/transcriptions", model: "whisper-1" },
 };
+// Groq пишет в тексте ошибки, какой именно лимит исчерпан, — показываем это человеку.
+const limitText = (t) => {
+  const kind = /per day|ASD|RPD/i.test(t) ? "суточный лимит" : /per hour|ASH/i.test(t) ? "часовой лимит" : /per minute|RPM/i.test(t) ? "лимит запросов в минуту" : "лимит";
+  const n = /Limit (\d+), Used (\d+)/i.exec(t);
+  return `Исчерпан ${kind} распознавания речи${n ? ` (использовано ${n[2]} из ${n[1]})` : ""}`;
+};
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ ok: false, error: "POST" });
   try {
@@ -22,7 +28,7 @@ export default async function handler(req, res) {
     const r = await fetch(p.url, { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: fd });
     const t = await r.text();
     if (!r.ok) return res.json({ ok: false, status: r.status, retry_after: r.status === 429 ? (Number(r.headers.get("retry-after")) || 30) : 0,
-      error: r.status === 401 ? "Ключ распознавания не подходит (401)" : r.status === 429 ? "Лимит распознавания на сейчас исчерпан" : `Распознавание: ошибка ${r.status}: ${t.slice(0, 200)}` });
+      error: r.status === 401 ? "Ключ распознавания не подходит (401)" : r.status === 429 ? limitText(t) : `Распознавание: ошибка ${r.status}: ${t.slice(0, 200)}` });
     const j = JSON.parse(t);
     res.json({ ok: true, language: j.language || null, duration: j.duration || null,
       segments: (j.segments || []).map((s) => ({ start: +s.start, end: +s.end, text: String(s.text || "").trim(), nsp: s.no_speech_prob })).filter((s) => s.text),

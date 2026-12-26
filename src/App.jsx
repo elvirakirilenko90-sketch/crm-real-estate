@@ -2,8 +2,8 @@
 // с крупным заголовком и субтитрами (слово, которое звучит, подсвечивается; ключевые слова — цветом).
 // Всё тяжёлое — в браузере сотрудника: видео никуда не загружается.
 //  1) звук достаётся из файла любого размера (ffmpeg.wasm, файл читается кусками, не целиком в память) и режется по 5 минут;
-//  2) каждый кусок → /api/stt (функция Vercel) → Whisper (Groq бесплатно / OpenAI) — фразы и слова с таймингом;
-//  3) расшифровка окнами по ~12 минут → ИИ выбирает законченные по смыслу моменты (границы — только по фразам);
+//  2) каждый кусок → Whisper прямо в браузере (public/stt-worker.js, без лимитов) или /api/stt (Groq / OpenAI) — фразы и слова с таймингом;
+//  3) расшифровка окнами по ~6 минут, по ходу распознавания, → ИИ выбирает законченные по смыслу моменты (границы — только по фразам);
 //  4) каждый ролик рисуется на canvas 1080×1920 и записывается в MP4 (MediaRecorder) в реальном времени.
 // Проект (расшифровка и план) и ключи хранятся только в этом браузере; сервер ключи не сохраняет, а лишь передаёт запрос в сервис ИИ.
 import React, { useEffect, useRef, useState } from "react";
@@ -18,7 +18,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 async function post(path, body){
   try { const r = await fetch(path, {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(body)});
     const t = await r.text(); try { return JSON.parse(t); } catch { return {ok:false, error:r.status === 413 ? "Слишком большой кусок звука" : `Сервер: ${r.status} ${t.slice(0, 120)}`}; }
-  } catch(e) { return {ok:false, error:"Нет связи с интернетом", retry_after:15}; }
+  } catch(e) { return {ok:false, error:"Нет связи с сервером", net:true, retry_after:15}; }
 }
 // ---------- ключи (только в этом браузере) ----------
 const LLMS = {
@@ -31,7 +31,24 @@ const LLMS = {
   xai: {label:"Grok (xAI) — по балансу API", model:"grok-4-fast", url:"https://console.x.ai"},
   mistral: {label:"Mistral", model:"mistral-medium-latest", url:"https://console.mistral.ai/api-keys"},
 };
-const loadCfg = () => { try { return {stt:"groq", sttKey:"", llm:"groq", llmKey:"", llmModel:"", ...JSON.parse(localStorage.getItem("reels_keys") || "{}")}; } catch { return {stt:"groq", sttKey:"", llm:"groq", llmKey:"", llmModel:""}; } };
+const CFG0 = {stt:"local", sttKey:"", llm:"groq", llmKey:"", llmModel:"", v:2};
+// v:2 — распознавание на устройстве стало основным; у кого был выбран Groq, переключаем один раз (ключ остаётся для выбора моментов)
+const loadCfg = () => { try { const c = JSON.parse(localStorage.getItem("reels_keys") || "{}"); return {...CFG0, ...c, stt:c.v === 2 || c.stt === "openai" ? c.stt || "local" : "local", v:2}; } catch { return {...CFG0}; } };
+const needKey = (c) => c.stt === "local" && c.llm !== "groq" ? !c.llmKey : !c.sttKey; // какого ключа не хватает для запуска
+// Распознавание на устройстве: воркер живёт между запусками, чтобы не загружать модель заново
+let sttW = null, sttN = 0;
+async function localStt(mp3, lang, onMsg){
+  const ac = new OfflineAudioContext(1, 16000, 16000); let audio;
+  try { audio = new Float32Array((await ac.decodeAudioData(mp3)).getChannelData(0)); } catch { return {ok:true, segments:[], words:[]}; }
+  if(!sttW) sttW = new Worker("/stt-worker.js", {type:"module"});
+  const id = ++sttN;
+  return new Promise(done => {
+    const stop = () => { sttW.terminate(); sttW = null; };
+    sttW.onerror = (e) => { stop(); done({ok:false, error:"Распознавание на устройстве остановилось: " + (e.message || "ошибка")}); };
+    sttW.onmessage = ({data:d}) => { if(d.id !== id) return; if(d.t !== "done") return onMsg(d); if(!d.ok) stop(); done(d); };
+    sttW.postMessage({id, audio, lang}, [audio.buffer]);
+  });
+}
 const PLAN_SYSTEM = (lang) => `Ты — опытный монтажёр коротких вертикальных видео (Reels, TikTok, Shorts) для агентства недвижимости (Одесса).
 Тебе дают расшифровку части прямого эфира: строки «id|начало-конец в секундах|текст».
 Задача — найти ЗАКОНЧЕННЫЕ ПО СМЫСЛУ моменты, из которых получатся сильные рилсы. Правила:
@@ -227,12 +244,12 @@ export default function App(){
   const [lang, setLang] = useState(() => { try { return localStorage.getItem("reels_lang") || "ru"; } catch { return "ru"; } });
   useEffect(() => { try { localStorage.setItem("reels_lang", lang); } catch {} document.documentElement.lang = lang === "uk" ? "uk" : "ru"; }, [lang]);
   const uk = lang === "uk"; const L = (ru, ua) => uk ? ua : ru;
-  const [cfg, setCfg] = useState(loadCfg); const [showKeys, setShowKeys] = useState(() => !loadCfg().sttKey); const [keyMsg, setKeyMsg] = useState("");
+  const [cfg, setCfg] = useState(loadCfg); const [showKeys, setShowKeys] = useState(() => needKey(loadCfg())); const [keyMsg, setKeyMsg] = useState("");
   useEffect(() => { try { localStorage.setItem("reels_keys", JSON.stringify(cfg)); } catch {} }, [cfg]);
-  const st = {stt:cfg.sttKey ? cfg.stt : null};
+  const st = {stt:needKey(cfg) ? null : cfg.stt};
   const [file, setFile] = useState(null); const [url, setUrl] = useState(""); const [meta, setMeta] = useState(null);
   const [speech, setSpeech] = useState(""); const [topic, setTopic] = useState("");
-  const [proj, setProj] = useState(null); const [stage, setStage] = useState(""); const [pct, setPct] = useState(0); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  const [proj, setProj] = useState(null); const live = useRef(null); live.current = proj; const commit = (p) => { live.current = p; setProj(p); }; const [stage, setStage] = useState(""); const [pct, setPct] = useState(0); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const [style, setStyle] = useState(() => { try { return {mode:"blur", shift:0, hookAll:true, upper:false, subY:0.72, brand:"Прайд", ...JSON.parse(localStorage.getItem("reels_style") || "{}")}; } catch { return {mode:"blur", shift:0, hookAll:true, upper:false, subY:0.72, brand:"Прайд"}; } });
   const [view, setView] = useState(null); // ролик в предпросмотре
   const [renders, setRenders] = useState({}); // id → {state, url, pct}
@@ -259,7 +276,7 @@ export default function App(){
     const tries = [];
     const own = cfg.llm !== "groq" && cfg.llmKey ? [{provider:cfg.llm, key:cfg.llmKey, model:cfg.llmModel || LLMS[cfg.llm].model}] : [];
     tries.push(...own);
-    if(cfg.stt === "groq" && cfg.sttKey) tries.push({provider:"groq", key:cfg.sttKey, model:cfg.llm === "groq" && cfg.llmModel ? cfg.llmModel : LLMS.groq.model}, {provider:"groq", key:cfg.sttKey, model:LLMS.groq.alt});
+    if(cfg.stt !== "openai" && cfg.sttKey) tries.push({provider:"groq", key:cfg.sttKey, model:cfg.llm === "groq" && cfg.llmModel ? cfg.llmModel : LLMS.groq.model}, {provider:"groq", key:cfg.sttKey, model:LLMS.groq.alt});
     if(cfg.stt === "openai" && cfg.sttKey) tries.push({provider:"openai", key:cfg.sttKey, model:LLMS.openai.model});
     if(!tries.length) return {ok:false, error:L("Нужен ключ ИИ для нарезки", "Потрібен ключ ШІ для нарізки")};
     let last = null, retry = 0;
@@ -272,6 +289,7 @@ export default function App(){
   };
 
   // ----- 1. звук → расшифровка -----
+  const waitFor = async (r) => { for(let w = Math.ceil(r.retry_after) + 2; w > 0; w--){ setStage(`${r.error}. ${L("Продолжу через", "Продовжу через")} ${fmt(w)}`); await sleep(1000); } };
   const transcribe = async (base) => {
     let p = base || {name:file.name, size:file.size, chunks:null, done:0, segments:[], words:[], clips:null, planned:0};
     if(p.chunks && p.done >= p.chunks.length) return p;
@@ -293,33 +311,38 @@ export default function App(){
         const b64 = await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1] || ""); fr.readAsDataURL(new Blob([rd.data], {type:"audio/mpeg"})); });
         let res = null;
         for(let a = 0; a < 6; a++){
-          res = await post("/api/stt", {provider:cfg.stt, key:cfg.sttKey, audio_b64:b64, lang:speech || undefined, prompt:topic || undefined});
+          res = cfg.stt === "local" ? await localStt(rd.data.buffer.slice(0), speech || lang, (m) => {
+            if(m.t === "load"){ setStage(L(`Скачиваю модель распознавания (один раз): ${(m.loaded / 1048576).toFixed(0)} из ${(m.total / 1048576).toFixed(0)} МБ`, `Завантажую модель розпізнавання (один раз): ${(m.loaded / 1048576).toFixed(0)} з ${(m.total / 1048576).toFixed(0)} МБ`)); setPct(Math.round(m.loaded / m.total * 100)); }
+            else { setStage(L(`Распознаю речь на этом устройстве: кусок ${i + 1} из ${list.length}`, `Розпізнаю мову на цьому пристрої: шматок ${i + 1} з ${list.length}`)); setPct(Math.round((i + m.part) / list.length * 100)); }
+          }) : await post("/api/stt", {provider:cfg.stt, key:cfg.sttKey, audio_b64:b64, lang:speech || undefined, prompt:topic || undefined});
           if(res.ok || !res.retry_after) break;
-          const w = Math.min(90, res.retry_after + 2); setStage(L(`Лимит сервиса — жду ${w} с и продолжаю…`, `Ліміт сервісу — чекаю ${w} с і продовжую…`)); await sleep(w * 1000);
+          if(res.retry_after > 3600 || a === 5) break;
+          await waitFor(res);
         }
         if(!res?.ok) throw new Error(res?.error || "Ошибка распознавания");
         const off = list[i].s; const segs = [...p.segments]; const words = [...p.words];
         for(const s of res.segments){ if((s.nsp > 0.6 && s.text.length < 60) || JUNK.test(s.text)) continue; segs.push({id:segs.length, start:+(s.start + off).toFixed(2), end:+(s.end + off).toFixed(2), text:s.text}); }
         for(const w of res.words) words.push({s:+(w.start + off).toFixed(2), e:+(w.end + off).toFixed(2), w:w.word});
-        p = {...p, segments:segs, words, done:i + 1}; setProj(p);
+        p = {...p, clips:live.current?.clips || p.clips, segments:segs, words, done:i + 1}; commit(p);
+        // рилсы показываем по ходу; если ИИ сейчас занят или в лимите — не ждём, вернёмся к этому окну позже
+        if(i < list.length - 1) try { p = await plan(p, list[i].e); } catch { p = live.current; }
       }
       return p;
     } finally { ff.kill(); }
   };
   // ----- 2. смысловая нарезка окнами -----
-  const plan = async (p) => {
-    const segs = p.segments; if(!segs.length) throw new Error(L("В видео не нашлось речи", "У відео не знайшлося мовлення"));
-    const end = segs[segs.length - 1].end; const WIN = 720, OVER = 90;
+  const plan = async (p, upTo) => {
+    const segs = p.segments; if(upTo && !segs.length) return p; if(!segs.length) throw new Error(L("В видео не нашлось речи", "У відео не знайшлося мовлення"));
+    const end = segs[segs.length - 1].end; const WIN = 360, OVER = 60; if(p.win !== WIN) p = {...p, win:WIN, planned:0};
     const wins = []; for(let s = 0; s < end; s += WIN - OVER) { wins.push([s, Math.min(end, s + WIN)]); if(s + WIN >= end) break; }
-    let clips = p.clips || [];
     for(let i = p.planned || 0; i < wins.length; i++){
-      const [a, b] = wins[i]; setStage(L(`Ищу лучшие моменты по смыслу: часть ${i + 1} из ${wins.length}`, `Шукаю найкращі моменти за змістом: частина ${i + 1} з ${wins.length}`)); setPct(Math.round(i / wins.length * 100));
-      const part = segs.filter(s => s.end > a && s.start < b); if(!part.length) continue;
+      const [a, b] = wins[i]; if(upTo && a + WIN > upTo) break; setStage(L(`Ищу лучшие моменты по смыслу: часть ${i + 1} из ${wins.length}`, `Шукаю найкращі моменти за змістом: частина ${i + 1} з ${wins.length}`)); setPct(Math.round(i / wins.length * 100));
+      const part = segs.filter(s => s.end > a && s.start < b); if(!part.length){ p = {...p, planned:i + 1}; continue; }
       const lines = part.map(s => `${s.id}|${s.start.toFixed(1)}-${s.end.toFixed(1)}|${s.text}`).join("\n");
       let r = null;
-      for(let t = 0; t < 6; t++){ r = await askPlan(lines, a, b, Math.max(2, Math.round((b - a) / 200))); if(r.ok || !r.retry_after) break; const w = Math.min(90, r.retry_after + 2); setStage(L(`Лимит ИИ — жду ${w} с…`, `Ліміт ШІ — чекаю ${w} с…`)); await sleep(w * 1000); }
+      for(let t = 0; t < 6; t++){ r = await askPlan(lines, a, b, Math.max(2, Math.round((b - a) / 200))); if(r.ok || !r.retry_after || upTo || r.retry_after > 3600 || t === 5) break; await waitFor(r); }
       if(!r?.ok) throw new Error(r?.error || "Ошибка ИИ");
-      const ids = new Set(part.map(s => s.id));
+      const ids = new Set(part.map(s => s.id)); const clips = [...(live.current?.clips || p.clips || [])];
       for(const c0 of r.clips || []){
         let from = parseInt(c0.from), to = parseInt(c0.to); if(!ids.has(from) || !ids.has(to)) continue; if(to < from) [from, to] = [to, from];
         while(to > from && segs[to].end - segs[from].start > 92) to--; // слишком длинный — укорачиваем по фразам
@@ -329,21 +352,23 @@ export default function App(){
         const ov = clips.findIndex(x => Math.min(segs[x.to].end, segs[to].end) - Math.max(segs[x.from].start, segs[from].start) > 0.4 * Math.min(d, segs[x.to].end - segs[x.from].start));
         if(ov >= 0){ if(clips[ov].score < c.score) clips[ov] = c; } else clips.push(c);
       }
-      p = {...p, clips:[...clips], planned:i + 1, model:r.model}; setProj(p);
+      p = {...p, clips, planned:i + 1, model:r.model}; commit(p);
     }
     return p;
   };
   const run = async () => {
     if(!file || busy) return; setBusy(true); setErr("");
+    let lock = null; try { lock = await navigator.wakeLock?.request("screen"); } catch {} // пока идёт работа, экран не гаснет
     try {
       let p = await transcribe(proj && proj.size === file.size ? proj : null);
       if(!p.clips || (p.planned || 0) < 9999) p = await plan(p);
-      p = {...p, planned:9999}; setProj(p); setStage(""); setPct(100);
+      p = {...live.current, planned:9999}; commit(p); setStage(""); setPct(100);
     } catch(e) { setErr(String(e.message || e)); setStage(""); }
+    try { await lock?.release(); } catch {}
     setBusy(false);
   };
   const replan = async () => { if(!proj || busy) return; if(!window.confirm(L("Подобрать моменты заново? Текущий список рилсов заменится.", "Підібрати моменти заново? Поточний список рілсів заміниться."))) return;
-    setBusy(true); setErr(""); try { const p = await plan({...proj, clips:[], planned:0}); setProj({...p, planned:9999}); setStage(""); } catch(e) { setErr(String(e.message || e)); setStage(""); } setBusy(false); };
+    setBusy(true); setErr(""); try { const p0 = {...proj, clips:[], planned:0}; commit(p0); const p = await plan(p0); commit({...p, planned:9999}); setStage(""); } catch(e) { setErr(String(e.message || e)); setStage(""); } setBusy(false); };
 
   const clips = (proj?.clips || []).map(c => ({c, b:proj?.segments?.length ? buildClip(c, proj) : null})).filter(x => x.b).sort((x, y) => (y.c.score - x.c.score) || (x.b.t0 - y.b.t0));
   const upd = (id, patch) => setProj(p => ({...p, clips:p.clips.map(c => c.id === id ? {...c, ...patch} : c)}));
@@ -372,9 +397,10 @@ export default function App(){
 
   const [draft, setDraft] = useState(cfg);
   const saveKeys = async () => {
-    if(draft.sttKey.trim().length < 20){ setKeyMsg(L("Вставьте ключ для распознавания речи целиком", "Вставте ключ для розпізнавання мови повністю")); return; }
+    const own = draft.stt === "local" && draft.llm !== "groq"; const key = (own ? draft.llmKey : draft.sttKey).trim(); const prov = own ? draft.llm : draft.stt === "openai" ? "openai" : "groq";
+    if(key.length < 20){ setKeyMsg(L("Вставьте ключ целиком", "Вставте ключ повністю")); return; }
     setKeyMsg(L("Проверяю ключ…", "Перевіряю ключ…"));
-    const r = await post("/api/llm", {provider:draft.stt === "openai" ? "openai" : "groq", key:draft.sttKey.trim(), model:draft.stt === "openai" ? LLMS.openai.model : LLMS.groq.model, system:"Ответь JSON {\"ok\":true}", user:"ok"});
+    const r = await post("/api/llm", {provider:prov, key, model:(own && draft.llmModel.trim()) || LLMS[prov].model, system:"Ответь JSON {\"ok\":true}", user:"ok"});
     if(!r.ok && /401|не подходит/.test(r.error || "")){ setKeyMsg(L("Ключ не подходит — проверьте, что скопировали его целиком", "Ключ не підходить — перевірте, що скопіювали його повністю")); return; }
     setCfg({...draft, sttKey:draft.sttKey.trim(), llmKey:draft.llmKey.trim(), llmModel:draft.llmModel.trim()}); setKeyMsg("✓ " + L("Сохранено в этом браузере", "Збережено в цьому браузері")); setShowKeys(false);
   };
@@ -382,7 +408,7 @@ export default function App(){
     <section style={box}>
       <div style={{display:"flex", alignItems:"center", gap:8}}><b style={{fontSize:22, flex:1}}>🎬 {L("Рилсы из прямого эфира", "Рілси з прямого ефіру")}</b>
         <button style={mini} onClick={() => setLang(uk ? "ru" : "uk")}>{uk ? "RU" : "UA"}</button></div>
-      <span style={{color:MUTED, fontSize:14, lineHeight:1.5}}>{L("Загрузите запись эфира любой длины. Приложение распознает речь, найдёт законченные по смыслу моменты и сделает вертикальные ролики 9:16 с заголовком и субтитрами. Видео никуда не загружается — обрабатывается на этом устройстве, на сервис распознавания уходит только звук.", "Завантажте запис ефіру будь-якої довжини. Застосунок розпізнає мову, знайде завершені за змістом моменти й зробить вертикальні ролики 9:16 із заголовком і субтитрами. Відео нікуди не надсилається — обробляється на цьому пристрої, на сервіс розпізнавання йде лише звук.")}</span>
+      <span style={{color:MUTED, fontSize:14, lineHeight:1.5}}>{L("Загрузите запись эфира любой длины. Приложение распознает речь, найдёт законченные по смыслу моменты и сделает вертикальные ролики 9:16 с заголовком и субтитрами. Видео никуда не загружается — обрабатывается на этом устройстве.", "Завантажте запис ефіру будь-якої довжини. Застосунок розпізнає мову, знайде завершені за змістом моменти й зробить вертикальні ролики 9:16 із заголовком і субтитрами. Відео нікуди не надсилається — обробляється на цьому пристрої.")}{cfg.stt === "local" ? L(" Речь распознаётся здесь же, без лимита минут; ИИ получает только текст.", " Мова розпізнається тут же, без ліміту хвилин; ШІ отримує лише текст.") : L(" На сервис распознавания уходит только звук.", " На сервіс розпізнавання йде лише звук.")}</span>
     </section>
 
     {showKeys ? <section style={{...box, borderColor:"rgba(245,197,24,.5)"}}>
@@ -390,22 +416,22 @@ export default function App(){
       <ol style={{margin:0, paddingLeft:20, lineHeight:1.6, fontSize:14}}>
         <li>{L("Откройте", "Відкрийте")} <a href="https://console.groq.com/keys" target="_blank" rel="noreferrer" style={{fontWeight:800}}>console.groq.com/keys ↗</a> {L("и войдите (через Google — 1 минута, без карты)", "і увійдіть (через Google — 1 хвилина, без картки)")}</li>
         <li>Create API Key → {L("скопируйте ключ", "скопіюйте ключ")} (gsk_…) → {L("вставьте ниже", "вставте нижче")}</li>
-        <li>{L("Groq бесплатно распознаёт речь (около 2 часов эфира в час) и сам подбирает моменты. Для ещё более точной нарезки можно добавить бесплатный Gemini.", "Groq безкоштовно розпізнає мову (близько 2 годин ефіру за годину) і сам підбирає моменти. Для ще точнішої нарізки можна додати безкоштовний Gemini.")}</li></ol>
+        <li>{L("Речь распознаётся на этом устройстве — без лимита минут. Ключ нужен, чтобы ИИ выбирал моменты по тексту. (Groq распознаёт сам лишь до 30 минут эфира в час.)", "Мова розпізнається на цьому пристрої — без ліміту хвилин. Ключ потрібен, щоб ШІ обирав моменти за текстом. (Groq сам розпізнає лише до 30 хвилин ефіру за годину.)")}</li></ol>
       <label style={{display:"grid", gap:4, fontSize:13, color:MUTED}}>{L("Распознавание речи", "Розпізнавання мови")}
         <div style={{display:"flex", gap:8, flexWrap:"wrap"}}>
-          <select className="input" style={{width:"auto"}} value={draft.stt} onChange={e => setDraft(d => ({...d, stt:e.target.value}))}><option value="groq">Groq Whisper ({L("бесплатно", "безкоштовно")})</option><option value="openai">OpenAI Whisper</option></select>
-          <input className="input" style={{flex:1, minWidth:200}} type="password" autoComplete="off" placeholder={draft.stt === "openai" ? "sk-…" : "gsk_…"} value={draft.sttKey} onChange={e => setDraft(d => ({...d, sttKey:e.target.value}))}/></div></label>
+          <select className="input" style={{width:"auto"}} value={draft.stt} onChange={e => setDraft(d => ({...d, stt:e.target.value}))}><option value="local">{L("На этом устройстве (без лимитов)", "На цьому пристрої (без лімітів)")}</option><option value="groq">Groq Whisper ({L("до 30 мин/час", "до 30 хв/год")})</option><option value="openai">OpenAI Whisper</option></select>
+          {!(draft.stt === "local" && draft.llm !== "groq") && <input className="input" style={{flex:1, minWidth:200}} type="password" autoComplete="off" placeholder={draft.stt === "openai" ? "sk-…" : L("ключ Groq: gsk_…", "ключ Groq: gsk_…")} value={draft.sttKey} onChange={e => setDraft(d => ({...d, sttKey:e.target.value}))}/>}</div></label>
       <label style={{display:"grid", gap:4, fontSize:13, color:MUTED}}>{L("ИИ, который выбирает моменты по смыслу", "ШІ, який обирає моменти за змістом")}
         <select className="input" value={draft.llm} onChange={e => setDraft(d => ({...d, llm:e.target.value, llmModel:""}))}>{Object.entries(LLMS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select></label>
       {draft.llm !== "groq" && <div style={{display:"grid", gap:6}}>
         <small style={{color:MUTED}}>{L("Ключ", "Ключ")}: <a href={LLMS[draft.llm].url} target="_blank" rel="noreferrer">{LLMS[draft.llm].url.replace(/^https:\/\//, "")} ↗</a></small>
         <input className="input" type="password" autoComplete="off" placeholder={L("ключ этого сервиса", "ключ цього сервісу")} value={draft.llmKey} onChange={e => setDraft(d => ({...d, llmKey:e.target.value}))}/>
         <input className="input" autoComplete="off" placeholder={`${L("модель", "модель")}: ${LLMS[draft.llm].model}`} value={draft.llmModel} onChange={e => setDraft(d => ({...d, llmModel:e.target.value}))}/></div>}
-      <div style={{display:"flex", gap:8, flexWrap:"wrap"}}><button style={btn(true)} onClick={saveKeys}>{L("Сохранить", "Зберегти")}</button>{cfg.sttKey && <button style={btn(false)} onClick={() => { setDraft(cfg); setShowKeys(false); }}>{L("Отмена", "Скасувати")}</button>}</div>
+      <div style={{display:"flex", gap:8, flexWrap:"wrap"}}><button style={btn(true)} onClick={saveKeys}>{L("Сохранить", "Зберегти")}</button>{!needKey(cfg) && <button style={btn(false)} onClick={() => { setDraft(cfg); setShowKeys(false); }}>{L("Отмена", "Скасувати")}</button>}</div>
       {keyMsg && <small style={{color:keyMsg.startsWith("✓") ? GREEN : keyMsg.endsWith("…") ? MUTED : "#fca5a5"}}>{keyMsg}</small>}
       <small style={{color:MUTED}}>{L("Ключи хранятся только в этом браузере. Сервер их не сохраняет — только передаёт ваш запрос в сервис ИИ.", "Ключі зберігаються лише в цьому браузері. Сервер їх не зберігає — тільки передає ваш запит у сервіс ШІ.")}</small>
     </section>
-    : <small style={{color:MUTED}}>🎙 {cfg.stt === "openai" ? "OpenAI Whisper" : "Groq Whisper"} · ✂ {LLMS[cfg.llm]?.label.split(" — ")[0]} {cfg.llm !== "groq" && cfg.llmKey ? `(${cfg.llmModel || LLMS[cfg.llm].model})` : ""}
+    : <small style={{color:MUTED}}>🎙 {cfg.stt === "local" ? L("на этом устройстве", "на цьому пристрої") : cfg.stt === "openai" ? "OpenAI Whisper" : "Groq Whisper"} · ✂ {LLMS[cfg.llm]?.label.split(" — ")[0]} {cfg.llm !== "groq" && cfg.llmKey ? `(${cfg.llmModel || LLMS[cfg.llm].model})` : ""}
       <button style={{...mini, marginLeft:8}} onClick={() => { setDraft(cfg); setKeyMsg(""); setShowKeys(true); }}>🔑 {L("Ключи", "Ключі")}</button></small>}
 
     <section style={box}>
@@ -415,7 +441,7 @@ export default function App(){
       {file && <small style={{color:MUTED}}>{(file.size / 1048576).toFixed(0)} МБ{meta ? ` · ${fmt(meta.dur)} · ${meta.w}×${meta.h}${meta.w > meta.h ? L(" (горизонтальное)", " (горизонтальне)") : L(" (вертикальное)", " (вертикальне)")}` : ""}{proj?.segments?.length ? ` · ${L("расшифровка уже есть", "розшифровка вже є")}` : ""}</small>}
       <div style={{display:"flex", gap:8, flexWrap:"wrap"}}>
         <label style={{display:"grid", gap:4, fontSize:13, color:MUTED}}>{L("Язык эфира", "Мова ефіру")}
-          <select className="input" style={{margin:0}} value={speech} onChange={e => setSpeech(e.target.value)}><option value="">{L("Определить сам", "Визначити сам")}</option><option value="ru">Русский</option><option value="uk">Українська</option></select></label>
+          <select className="input" style={{margin:0}} value={speech || (cfg.stt === "local" ? lang : "")} onChange={e => setSpeech(e.target.value)}>{cfg.stt !== "local" && <option value="">{L("Определить сам", "Визначити сам")}</option>}<option value="ru">Русский</option><option value="uk">Українська</option></select></label>
         <label style={{display:"grid", gap:4, fontSize:13, color:MUTED, flex:1, minWidth:220}}>{L("О чём эфир (необязательно — помогает точнее)", "Про що ефір (необов'язково — допомагає точніше)")}
           <input className="input" style={{margin:0}} value={topic} onChange={e => setTopic(e.target.value)} placeholder={L("например: рассрочка в новостройках Одессы, ЖК Еллада", "наприклад: розстрочка в новобудовах Одеси, ЖК Еллада")}/></label>
       </div>
