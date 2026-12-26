@@ -249,7 +249,7 @@ export default function App(){
   const st = {stt:needKey(cfg) ? null : cfg.stt};
   const [file, setFile] = useState(null); const [url, setUrl] = useState(""); const [meta, setMeta] = useState(null);
   const [speech, setSpeech] = useState(""); const [topic, setTopic] = useState("");
-  const [proj, setProj] = useState(null); const live = useRef(null); live.current = proj; const commit = (p) => { live.current = p; setProj(p); }; const [stage, setStage] = useState(""); const [pct, setPct] = useState(0); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  const [proj, setProj] = useState(null); const live = useRef(null); live.current = proj; const commit = (p) => { live.current = p; setProj(p); }; const [stage, setStage] = useState(""); const [heard, setHeard] = useState(""); const [pct, setPct] = useState(0); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const [style, setStyle] = useState(() => { try { return {mode:"blur", shift:0, hookAll:true, upper:false, subY:0.72, brand:"Прайд", ...JSON.parse(localStorage.getItem("reels_style") || "{}")}; } catch { return {mode:"blur", shift:0, hookAll:true, upper:false, subY:0.72, brand:"Прайд"}; } });
   const [view, setView] = useState(null); // ролик в предпросмотре
   const [renders, setRenders] = useState({}); // id → {state, url, pct}
@@ -291,29 +291,35 @@ export default function App(){
   // ----- 1. звук → расшифровка -----
   const waitFor = async (r) => { for(let w = Math.ceil(r.retry_after) + 2; w > 0; w--){ setStage(`${r.error}. ${L("Продолжу через", "Продовжу через")} ${fmt(w)}`); await sleep(1000); } };
   const transcribe = async (base) => {
-    let p = base || {name:file.name, size:file.size, chunks:null, done:0, segments:[], words:[], clips:null, planned:0};
+    const segT = cfg.stt === "local" ? 120 : 300;
+    if(base && base.chunks && base.done < base.chunks.length && (base.segT || 300) !== segT) base = null; // начато с другой длиной кусков — считаем заново
+    let p = base || {segT, name:file.name, size:file.size, chunks:null, done:0, segments:[], words:[], clips:null, planned:0};
     if(p.chunks && p.done >= p.chunks.length) return p;
     setStage(L("Готовлю звук из видео…", "Готую звук із відео…")); setPct(0);
-    const dur = meta?.dur || 1;
+    const dur = meta?.dur || 1; let t0 = Date.now(), a0 = 0;
     const ff = makeFF((sec) => setPct(Math.min(99, Math.round(sec / dur * 100))));
     try {
       let r = await ff.call({t:"load", core:FF_CORE, wasm:FF_WASM}); if(!r.ok) throw new Error(L("Не загрузился модуль обработки видео: ", "Не завантажився модуль обробки відео: ") + r.err);
       const ext = (file.name.match(/\.([a-z0-9]{2,4})$/i) || [])[1] || "mp4";
       r = await ff.call({t:"mount", file:new File([file], `input.${ext.toLowerCase()}`)}); if(!r.ok) throw new Error(r.err);
-      r = await ff.call({t:"exec", args:["-hide_banner", "-nostdin", "-i", `/in/input.${ext.toLowerCase()}`, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "libmp3lame", "-b:a", "32k", "-f", "segment", "-segment_time", "300", "-reset_timestamps", "1", "-segment_list", "/list.csv", "-segment_list_type", "csv", "/a_%03d.mp3"]});
+      r = await ff.call({t:"exec", args:["-hide_banner", "-nostdin", "-i", `/in/input.${ext.toLowerCase()}`, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "libmp3lame", "-b:a", "32k", "-f", "segment", "-segment_time", String(segT), "-reset_timestamps", "1", "-segment_list", "/list.csv", "-segment_list_type", "csv", "/a_%03d.mp3"]});
       if(!r.ok) throw new Error(r.err);
       const csv = await ff.call({t:"read", path:"/list.csv"}); if(!csv.ok) throw new Error(L("В видео нет звука или формат не поддерживается", "У відео немає звуку або формат не підтримується"));
       const list = new TextDecoder().decode(csv.data).trim().split("\n").map(l => { const [f, s, e] = l.split(","); return {f, s:+s, e:+e}; }).filter(x => x.f);
+      const total = list[list.length - 1]?.e || dur; t0 = Date.now(); a0 = p.done / list.length;
       if(!p.chunks) p = {...p, chunks:list.map(x => ({s:x.s, e:x.e}))};
       for(let i = p.done; i < list.length; i++){
-        setStage(L(`Распознаю речь: кусок ${i + 1} из ${list.length}`, `Розпізнаю мову: шматок ${i + 1} з ${list.length}`)); setPct(Math.round(i / list.length * 100));
+        if(cfg.stt !== "local") setStage(L(`Распознаю речь: кусок ${i + 1} из ${list.length}`, `Розпізнаю мову: шматок ${i + 1} з ${list.length}`)); setPct(Math.round(i / list.length * 100));
         const rd = await ff.call({t:"read", path:"/" + list[i].f}); if(!rd.ok) throw new Error(rd.err);
         const b64 = await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(",")[1] || ""); fr.readAsDataURL(new Blob([rd.data], {type:"audio/mpeg"})); });
         let res = null;
         for(let a = 0; a < 6; a++){
           res = cfg.stt === "local" ? await localStt(rd.data.buffer.slice(0), speech || lang, (m) => {
-            if(m.t === "load"){ setStage(L(`Скачиваю модель распознавания (один раз): ${(m.loaded / 1048576).toFixed(0)} из ${(m.total / 1048576).toFixed(0)} МБ`, `Завантажую модель розпізнавання (один раз): ${(m.loaded / 1048576).toFixed(0)} з ${(m.total / 1048576).toFixed(0)} МБ`)); setPct(Math.round(m.loaded / m.total * 100)); }
-            else { setStage(L(`Распознаю речь на этом устройстве: кусок ${i + 1} из ${list.length}`, `Розпізнаю мову на цьому пристрої: шматок ${i + 1} з ${list.length}`)); setPct(Math.round((i + m.part) / list.length * 100)); }
+            if(m.t === "load"){ const mb = `${(m.loaded / 1048576).toFixed(0)} / ${(m.total / 1048576).toFixed(0)} МБ`;
+              setStage(m.cached ? L(`Открываю сохранённую модель (не скачивается заново): ${mb}`, `Відкриваю збережену модель (не завантажується заново): ${mb}`) : L(`Скачиваю модель, один раз: ${mb}`, `Завантажую модель, один раз: ${mb}`)); setPct(Math.round(m.loaded / m.total * 100)); return; }
+            if(m.t === "ready"){ t0 = Date.now(); a0 = i / list.length; setStage(L("Модель готова. Распознаю первые полминуты…", "Модель готова. Розпізнаю перші пів хвилини…")); setPct(Math.round(a0 * 100)); return; }
+            const at = (i + m.part) / list.length; const left = at > a0 ? (Date.now() - t0) * (1 - at) / (at - a0) / 60000 : 0;
+            setStage(L(`Распознаю речь: ${fmt(at * total)} из ${fmt(total)}`, `Розпізнаю мову: ${fmt(at * total)} з ${fmt(total)}`) + (left ? L(` · осталось около ${Math.ceil(left)} мин`, ` · лишилось близько ${Math.ceil(left)} хв`) : "")); setPct(Math.round(at * 100)); if(m.text) setHeard(m.text);
           }) : await post("/api/stt", {provider:cfg.stt, key:cfg.sttKey, audio_b64:b64, lang:speech || undefined, prompt:topic || undefined});
           if(res.ok || !res.retry_after) break;
           if(res.retry_after > 3600 || a === 5) break;
@@ -357,8 +363,8 @@ export default function App(){
     return p;
   };
   const run = async () => {
-    if(!file || busy) return; setBusy(true); setErr("");
-    let lock = null; try { lock = await navigator.wakeLock?.request("screen"); } catch {} // пока идёт работа, экран не гаснет
+    if(!file || busy) return; setBusy(true); setErr(""); setHeard("");
+    let lock = null; navigator.storage?.persist?.().catch(() => {}); try { lock = await navigator.wakeLock?.request("screen"); } catch {} // пока идёт работа, экран не гаснет
     try {
       let p = await transcribe(proj && proj.size === file.size ? proj : null);
       if(!p.clips || (p.planned || 0) < 9999) p = await plan(p);
@@ -448,6 +454,8 @@ export default function App(){
       <button style={{...btn(true), justifySelf:"start", opacity:!file || !st.stt || busy ? .5 : 1}} disabled={!file || !st.stt || busy} onClick={run}>{busy ? "…" : proj?.clips?.length ? L("🔄 Продолжить / обновить", "🔄 Продовжити / оновити") : L("🚀 Сделать рилсы", "🚀 Зробити рілси")}</button>
       {stage && <div style={{display:"grid", gap:6}}><span style={{fontWeight:700}}>{stage}</span>
         <div style={{height:8, borderRadius:99, background:LINE, overflow:"hidden"}}><div style={{width:`${pct}%`, height:"100%", background:GOLD, transition:"width .4s"}}/></div>
+        {heard && <small style={{color:"#d4d4d8", fontStyle:"italic"}}>«{heard}»</small>}
+        {cfg.stt === "local" && !clips.length && <small style={{color:MUTED}}>{L("Первые рилсы появятся, когда распознаются 6 минут эфира (на Mac это около 5 минут).", "Перші рілси з'являться, коли розпізнаються 6 хвилин ефіру (на Mac це близько 5 хвилин).")}</small>}
         <small style={{color:MUTED}}>{L("Не закрывайте эту вкладку. Если прервётся — выберите тот же файл и нажмите снова: продолжит с того же места.", "Не закривайте цю вкладку. Якщо перерветься — оберіть той самий файл і натисніть знову: продовжить з того ж місця.")}</small></div>}
       {err && <div role="alert" style={{background:"rgba(239,68,68,.12)", color:"#fca5a5", borderRadius:12, padding:"10px 12px", fontSize:14}}>{err}</div>}
     </section>

@@ -8,9 +8,11 @@ async function load(id){
   const { pipeline, env } = await import(LIB);
   env.allowLocalModels = false;
   let gpu = false; try { gpu = !!(await navigator.gpu?.requestAdapter()); } catch {}
+  const id0 = gpu ? "whisper-large-v3-turbo_timestamped" : "whisper-small_timestamped";
+  let cached = false; try { const c = await caches.open("transformers-cache"); cached = (await c.keys()).filter(q => q.url.includes(id0) && /\.onnx/.test(q.url)).length >= 2; } catch {}
   const files = {};
   const progress_callback = (p) => { if(p.status !== "progress" || !p.total) return; files[p.file] = [p.loaded, p.total];
-    const v = Object.values(files); postMessage({id, t:"load", loaded:v.reduce((a, x) => a + x[0], 0), total:v.reduce((a, x) => a + x[1], 0)}); };
+    const v = Object.values(files); postMessage({id, t:"load", cached, loaded:v.reduce((a, x) => a + x[0], 0), total:v.reduce((a, x) => a + x[1], 0)}); };
   // с видеокартой — точная модель large-v3-turbo (~760 МБ), без неё — лёгкая small на процессоре (~250 МБ, медленнее)
   pipe = gpu
     ? await pipeline("automatic-speech-recognition", "onnx-community/whisper-large-v3-turbo_timestamped", {device:"webgpu", dtype:{encoder_model:"q4", decoder_model_merged:"q4"}, progress_callback})
@@ -62,13 +64,13 @@ export function phrases(words){
 self.onmessage = async (ev) => {
   const { id, audio, lang } = ev.data;
   try {
-    if(!pipe){ loading = loading || load(id); try { await loading; } catch(e) { loading = null; throw new Error("Не загрузилась модель распознавания: " + (e?.message || e)); } }
+    if(!pipe){ loading = loading || load(id); try { await loading; } catch(e) { loading = null; throw new Error("Не загрузилась модель распознавания: " + (e?.message || e)); } postMessage({id, t:"ready"}); }
     const words = [], wins = windows(audio);
     for(let i = 0; i < wins.length; i++){
       const [s, e] = wins[i];
       const r = await pipe(audio.slice(s, e), {language:lang === "uk" ? "ukrainian" : "russian", task:"transcribe", return_timestamps:"word"});
-      words.push(...clean(r.chunks, s / SR, (e - s) / SR));
-      postMessage({id, t:"run", part:(i + 1) / wins.length});
+      const got = clean(r.chunks, s / SR, (e - s) / SR); words.push(...got);
+      postMessage({id, t:"run", part:(i + 1) / wins.length, text:got.map(x => x.word).join(" ").slice(-160)});
     }
     postMessage({id, t:"done", ok:true, words, segments:phrases(words)});
   } catch(e) { postMessage({id, t:"done", ok:false, error:String(e?.message || e).slice(0, 300)}); }
