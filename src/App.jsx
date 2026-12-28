@@ -10338,6 +10338,9 @@ const nbFullDisc = (plan) => { const a = nbPromoAuto(plan, "full"); if(a) return
 const nbFirstDisc = (plan) => { const a = nbPromoAuto(plan, "first"); if(a) return {pct:Number(a.pct), from:Number(a.from) || 0};
   if(!plan?.first_disc_pct || (plan.first_disc_until && nbToday() > plan.first_disc_until)) return {pct:0, from:0};
   return {pct:Number(plan.first_disc_pct) || 0, from:Number(plan.first_disc_from) || 0}; };
+// Точная цена м² при этом ПВ из прайса застройщика (70 Перлина, поле «50:1495;25:1540»). Только дома Кадора (ключ kd|)
+const nbPctPrice = (u, p) => { if(p == null || p === "" || !String(u?.unit_key || "").startsWith("kd|")) return null;
+  const m = String(u.price_increase_note || "").match(new RegExp(`(?:^|;)${Number(p)}:([\\d.]+)`)); return m ? Number(m[1]) : null; };
 // Расчёт одной квартиры: v — вариант условий; pct / months — то, что вписал менеджер (необязательно)
 function nbCalcUnit(u, plan, v, pct, months){
   const area = Number(u.area) || 0;
@@ -10345,6 +10348,7 @@ function nbCalcUnit(u, plan, v, pct, months){
   if(base == null) return null;
   const vv = v || {};
   let price = (base + area * (Number(vv.markup_m2) || 0) + base * (Number(vv.markup_pct) || 0) / 100) * (1 - (Number(vv.disc_pct) || 0) / 100);
+  const exactM2 = Number(vv.exact_m2) || nbPctPrice(u, pct !== "" && pct != null ? pct : vv.first_pct); if(exactM2 && area) price = area * exactM2;
   // ремонт от застройщика (vv.reno_m2, $ за м²): добавляется к цене и целиком к первому взносу; скидки (ПВ, 100%) на него не действуют
   const reno = area * (Number(vv.reno_m2) || 0);
   const p = pct !== "" && pct != null ? Number(pct) : Number(vv.first_pct) || 0;
@@ -10390,10 +10394,10 @@ const nbFreshNow = async (source) => { try{
   return data || {error:error?.message || "нет ответа"}; }catch(e){ return {error:String(e?.message || e)}; } };
 // Условия «первый год без процентов» для срока m (Кадор без ремонта)
 const nbGraceOf = (meta, m) => { const v = nbPlanVariants(meta).find(x => Number(x.grace_months) > 0 && Number(x.annual_rate) > 0 && Number(x.months) === Number(m)); return v && Number(m) > Number(v.grace_months) ? {grace:Number(v.grace_months), rate:Number(v.annual_rate)} : null; };
-// Взнос клиента больше минимального. У 64 Перлины цена зависит от ПВ — берём ступень прайса, до которой взнос дотягивает
-const nbMineVariant = (u, meta, base, firstPay, priceInst) => { const pct = firstPay / priceInst * 100; if(!Number(base.grace_months)) return {...base, first_pct:pct};
+// Взнос клиента больше минимального. У Кадора цена зависит от ПВ — берём ступень прайса, до которой взнос дотягивает
+const nbMineVariant = (u, meta, base, firstPay, priceInst) => { const pct = firstPay / priceInst * 100; if(!meta?.kadorr) return {...base, first_pct:pct};
   const q = nbUnitQueue(u, meta), own = nbPlanVariants(meta).filter(x => nbVarFits(x, q) && Number(x.months) === Number(base.months)).sort((a, b) => Number(b.first_pct) - Number(a.first_pct));
-  for(const x of own){ const c = nbCalcUnit(u, meta?.plan || {}, x); if(c && c.first <= firstPay + 1) return Number(x.first_pct) === Number(base.first_pct) && Math.abs(c.first - firstPay) < 1 ? base : {...x, first_pct:Math.min(100, firstPay / c.price * 100)}; }
+  for(const x of own){ const c = nbCalcUnit(u, meta?.plan || {}, x); if(c && c.first <= firstPay + 1) return Number(x.first_pct) === Number(base.first_pct) && Math.abs(c.first - firstPay) < 1 ? base : {...x, exact_m2:c.price / (Number(u.area) || 1), first_pct:Math.min(100, firstPay / c.price * 100)}; }
   return {...base, first_pct:pct}; };
 // Формулы калькулятора ЖК. Переменные: площадь, цена_м2, цена (по прайсу), пв (%), срок (мес), удорожание_м2, удорожание_проц,
 // ставка (% годовых), скидка_пв (%), скидка_100 (%), этаж, комнат + свои параметры ЖК. Функции: if, round, min, max.
@@ -10915,7 +10919,7 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
         setTgPromos((data || []).map(n => ({...n, inbox:st.get(n.id) || null})).filter(n => (n.inbox && n.inbox.status !== "skipped") || /акці|акци|знижк|скидк|розстроч|рассроч|розтермін|подар|бонус|black|умов[иа]\s*(продаж|оплат)|услови[яе]\s*(продаж|оплат)|без\s*(подорож|удорож)|ціни?\s*(буде|будут)|подорожча|подорожан/i.test(n.content || "")).slice(0, 6)); });
     return () => { alive = false; }; }, [source.id]);
   const [fresh,setFresh] = useState(null);       // сверка наличия с шахматкой на Диске: {at, changed, sold}
-  const UNIT_COLS = "id,unit_key,unit_no,section,floor,rooms,area,price_m2,total_price,property_type,note,first_seen_at,price_history,last_seen_at";
+  const UNIT_COLS = "id,unit_key,unit_no,section,floor,rooms,area,price_m2,total_price,property_type,note,first_seen_at,price_history,last_seen_at,price_increase_note";
   const loadUnits = () => supabase.from("nb_units").select(UNIT_COLS).eq("nb_source_id", source.id).eq("status", "free").limit(2000).then(({data}) => nbRoomsFill(data || []));
   // Актуальное наличие: сервер сверяет шахматку на Диске (не чаще раза в 10 минут, без изменений — только отпечаток файла)
   const syncFresh = () => nbFreshNow(source);
