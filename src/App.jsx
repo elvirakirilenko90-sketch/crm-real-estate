@@ -3641,6 +3641,10 @@ const NB_AM_DISTRICTS = ["Приморский", "Киевский", "Хаджи
 // как nb_district_key в базе: укр/рус написание и старые названия (Малиновский → Хаджибейский, Суворовский → Пересыпский)
 const nbDistrictKey = x => { const t = String(x || "").toLowerCase().replace(/і/g,"и").replace(/[їє]/g,"е");
   return /малин|хадж/.test(t) ? "хадж" : /суворов|пересы|пересип/.test(t) ? "перес" : /примор/.test(t) ? "примо" : /киевс|киев/.test(t) ? "киев" : t.slice(0,5); };
+// Данные ЖК для автоподбора — через сервер nb-sources: таблица nb_sources закрыта для менеджеров (там ссылки на источники),
+// поэтому прямое чтение возвращало им пусто и «Смотреть» / «Презентация клиенту» не работали
+const nbMatchSources = async (ids) => { const {data} = await supabase.functions.invoke("nb-sources", {body:{action:"list", category:"apartments"}});
+  return (data?.sources || []).filter(s => ids.includes(s.id)); };
 function NbLeadMatch({lead, leadId, lang="ru", onSend}){
   const T = x => tr(lang, x);
   const [terms,setTerms] = useState(null); const [form,setForm] = useState(null); const [rows,setRows] = useState(null);
@@ -3658,7 +3662,7 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
     setRows(error ? [] : (r || [])); setBusy("");
     if(!autoOpened.current && (r || []).length){ autoOpened.current = true; setOpen(true); }
     const ids = (r || []).map(x => x.unit_id), sids = [...new Set((r || []).map(x => x.source_id))];
-    if(ids.length){ const [{data:ss}, {data:us}] = await Promise.all([supabase.from("nb_sources").select("id,title,meta").in("id", sids), supabase.from("nb_units").select("id,nb_source_id,unit_key,unit_no,section,floor,rooms,area").in("id", ids)]);
+    if(ids.length){ const [{data:ss}, {data:us}] = await Promise.all([nbMatchSources(sids).then(data => ({data})), supabase.from("nb_units").select("id,nb_source_id,unit_key,unit_no,section,floor,rooms,area").in("id", ids)]);
       const src = Object.fromEntries((ss || []).map(x => [x.id, x])); setMedia({src, unit:Object.fromEntries((us || []).map(u => [u.id, u]))}); }
   }, [leadId]);
   useEffect(() => { run({}); }, [run]);
@@ -3677,7 +3681,7 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
     if(!pickedIds.length) return; setBusy("send");
     try {
       const sids = [...new Set((rows || []).filter(r => picked[r.unit_id]).map(r => r.source_id))];
-      const [{data:srcs}, {data:units}] = await Promise.all([supabase.from("nb_sources").select("*").in("id", sids), supabase.from("nb_units").select("*").in("nb_source_id", sids)]);
+      const [{data:srcs}, {data:units}] = await Promise.all([nbMatchSources(sids).then(data => ({data})), supabase.from("nb_units").select("*").in("nb_source_id", sids)]);
       const items = [];
       for(const sid of sids){
         const src = (srcs || []).find(x => x.id === sid); if(!src) continue;
@@ -3698,7 +3702,7 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
   // «👁 Смотреть»: квартира так, как её увидит клиент (те же условия, что пойдут в подборку)
   const [look0,setLook] = useState(null);
   const look = async (r) => {
-    const [{data:src}, {data:all}] = await Promise.all([supabase.from("nb_sources").select("*").eq("id", r.source_id).maybeSingle(), supabase.from("nb_units").select("*").eq("nb_source_id", r.source_id).limit(5000)]);
+    const [{data:src}, {data:all}] = await Promise.all([nbMatchSources([r.source_id]).then(l => ({data:l[0]})), supabase.from("nb_units").select("*").eq("nb_source_id", r.source_id).limit(5000)]);
     const u = (all || []).find(x => x.id === r.unit_id); if(!src || !u) return;
     const vs = nbPanelVariants(src.meta); const v = src.meta?.plan?.seg_chips ? vs[0] : vs[Math.min(Number(src.meta?.plan?.default_idx) || 0, Math.max(0, vs.length - 1))];
     setLook(nbPreviewOf(nbUnitToItem(u, src, v ? [nbVariantFor(v, u, src.meta)] : [], lang, {full:true, pos:nbPosMap(all).get(u.id)}))); };
