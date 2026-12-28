@@ -3691,7 +3691,7 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
           // первая строка расчёта — от взноса клиента из карточки (если он больше минимального ПВ застройщика), вторая — стандартные условия
           const base = v ? nbVariantFor(v, u, src.meta) : null; const r = (rows || []).find(x => x.unit_id === u.id);
           const mine = base && Object.keys(base).length && r?.months && r.first_pay > 0 && Number(r.price_inst) > 0 && (() => { const c0 = nbCalcUnit(u, src.meta?.plan || {}, base); return c0 && r.first_pay > c0.first + 1; })()
-            ? {...base, first_pct:Number(r.first_pay) / Number(r.price_inst) * 100} : null;
+            ? nbMineVariant(u, src.meta, base, Number(r.first_pay), Number(r.price_inst)) : null;
           items.push(nbUnitToItem(u, src, mine ? [mine, base] : base ? [base] : [], lang, {pos:pm.get(u.id)}));
         });
       }
@@ -3755,7 +3755,8 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
           title={`${roomsTxt}, ${r.area} м²`}
           location={[r.district && T(r.district), r.section && `${T("секц.")} ${r.section}`, r.floor != null && `${r.floor} ${T("эт.")}`, `№ ${r.unit_no}`].filter(Boolean).join(" · ")}
           price={nbUsd(r.price_full)} priceSub={r.months ? <small className="muted" style={{display:"block", fontSize:12, fontWeight:600}}>{T("в рассрочку")} {nbUsd(r.price_inst)}</small> : null}
-          chips={[r.months && `${T("ПВ")} ${nbUsd(r.first_pay)}`, r.months && `${nbUsd(r.monthly)} × ${r.months} ${T("мес")}`,
+          chips={[r.months && `${T("ПВ")} ${nbUsd(r.first_pay)}`, r.months && (() => { const g = nbGraceOf(src?.meta, r.months); if(!g) return `${nbUsd(r.monthly)} × ${r.months} ${T("мес")}`;
+              const k = g.rate / 1200, n = r.months - g.grace; return `${nbUsd(r.monthly)} × ${g.grace} ${T("мес")}, ${T("далее")} ${nbUsd(r.monthly * n * k / (1 - Math.pow(1 + k, -n)))} × ${n} ${T("мес")}`; })(),
             // 22.12: ЖК с «половинками» (Старосєнна): до сдачи — доля платежа, остаток после сдачи
             r.months && Number(src?.meta?.plan?.half_pay?.share) > 0 && `½ ${T("половинки")}: ${nbUsd(Math.round(r.monthly * Number(src.meta.plan.half_pay.share)))} × ${r.months} ${T("мес")}`, r.rooms != null && (r.rooms === 0 ? T("студия") : `${r.rooms} ${T("комн.")}`), `${r.area} м²`]}>
           <div style={{display:"flex", gap:6}}>
@@ -5471,7 +5472,7 @@ const PRES_Y={head:"#F5C518",ink:"#1A1405",row:"#FFF7D1",row2:"#FFFBEA",line:"#E
 function presPaymentTable(ctx,{payment,lang,x,y,w,half=false,tag=null}){
   const L=(ru,uk)=>lang==="uk"?uk:ru, usd=v=>v==null?"—":"$"+Math.round(Number(v)).toLocaleString("ru-RU").replace(/,/g," ");
   const term=r=>r.until?`${L("до","до")} ${String(r.until).slice(5,7)}.${String(r.until).slice(0,4)}`:r.months?`${r.months} ${L("мес.","міс.")}`:"—";
-  const vname=r=>[r.reno?L("С ремонтом","З ремонтом"):null,r.pct?`${L("ПВ","ПВ")} ${r.pct}%`:null,(r.months||r.until)?term(r):null,r.rate?`${r.rate}% ${L("годовых","річних")}`:null].filter(Boolean).join(" · ")||L("Рассрочка","Розстрочка");
+  const vname=r=>[r.reno?L("С ремонтом","З ремонтом"):null,r.pct?`${L("ПВ","ПВ")} ${r.pct}%`:null,(r.months||r.until)?term(r):null,r.grace?L(`${r.grace} мес. без %`,`${r.grace} міс. без %`):r.rate?`${r.rate}% ${L("годовых","річних")}`:null].filter(Boolean).join(" · ")||L("Рассрочка","Розстрочка");
   const rows=(payment?.rows||[]).filter(r=>!half||r?.half).slice(0,6);
   ctx.fillStyle=PRES_Y.head;presRound(ctx,x,y,58,58,16);ctx.fill();ctx.fillStyle=PRES_Y.ink;ctx.font=`800 30px ${PRES_SANS}`;ctx.textAlign="center";ctx.fillText("$",x+29,y+40);ctx.textAlign="left";
   ctx.fillStyle="#141414";ctx.font=`700 36px ${PRES_SERIF}`;ctx.fillText((half?L("50% платежа до сдачи","50% платежу до здачі"):rows.length>1?L("Варианты оплаты","Варіанти оплати"):rows.length?L("Условия оплаты","Умови оплати"):L("Оплата","Оплата"))+(tag?` — ${tag}`:""),x+78,y+42);
@@ -5479,7 +5480,7 @@ function presPaymentTable(ctx,{payment,lang,x,y,w,half=false,tag=null}){
   if(rows.length){
     ctx.save();ctx.shadowColor="rgba(212,160,23,.28)";ctx.shadowBlur=30;ctx.shadowOffsetY=10;ctx.fillStyle=PRES_Y.row;
     if(rows.length<=3){
-      const params=[[L("Первый взнос","Перший внесок"),r=>[usd(r.first),[r.pct?(r.reno?`${r.pct}% ${L("квартиры","квартири")} + ${L("ремонт","ремонт")} ${usd(r.reno)}`:`${r.pct}% ${L("от стоимости","від вартості")}`):"",r.disc?`${L("скидка","знижка")} ${r.disc_pct||""}% −${usd(r.disc)}`:""].filter(Boolean).join(" · ")]],[L("Платёж в месяц","Щомісячний платіж"),r=>r.monthly!=null?(r.diff?[`${usd(r.monthly)} → ${usd(r.monthly_last)}`,`× ${r.months} ${L("мес.","міс.")} · ${L("платёж уменьшается","платіж зменшується")}`]:[usd(r.monthly),`× ${r.months} ${L("мес.","міс.")}`]):["—",""]],[L("Срок рассрочки","Термін розстрочки"),r=>[term(r),""]],[L("Общая стоимость","Загальна вартість"),r=>[usd(r.total),r.diff?`${L("в т.ч. проценты","у т.ч. відсотки")} ${usd(r.interest)}`:r.reno?`${L("в т.ч. ремонт","у т.ч. ремонт")} ${usd(r.reno)}`:""]]];
+      const params=[[L("Первый взнос","Перший внесок"),r=>[usd(r.first),[r.pct?(r.reno?`${r.pct}% ${L("квартиры","квартири")} + ${L("ремонт","ремонт")} ${usd(r.reno)}`:`${r.pct}% ${L("от стоимости","від вартості")}`):"",r.disc?`${L("скидка","знижка")} ${r.disc_pct||""}% −${usd(r.disc)}`:""].filter(Boolean).join(" · ")]],[L("Платёж в месяц","Щомісячний платіж"),r=>r.monthly!=null?(r.grace?[`${usd(r.monthly)} → ${usd(r.monthly2)}`,L(`× ${r.grace} мес. без % → × ${r.months2} мес., ${r.rate}%`,`× ${r.grace} міс. без % → × ${r.months2} міс., ${r.rate}%`)]:r.diff?[`${usd(r.monthly)} → ${usd(r.monthly_last)}`,`× ${r.months} ${L("мес.","міс.")} · ${L("платёж уменьшается","платіж зменшується")}`]:[usd(r.monthly),`× ${r.months} ${L("мес.","міс.")}`]):["—",""]],[L("Срок рассрочки","Термін розстрочки"),r=>[term(r),""]],[L("Общая стоимость","Загальна вартість"),r=>[usd(r.total),r.diff||r.grace?`${L("в т.ч. проценты","у т.ч. відсотки")} ${usd(r.interest)}`:r.reno?`${L("в т.ч. ремонт","у т.ч. ремонт")} ${usd(r.reno)}`:""]]];
       if(half) params.splice(1,3,[L("До сдачи дома","До здачі будинку"),r=>[usd(r.half.monthly),`× ${r.half.months} ${L("мес.","міс.")} · 50% ${L("платежа","платежу")}`]],[L("После сдачи","Після здачі"),r=>[usd(r.half.after_monthly),`× ${r.half.after_months} ${L("мес.","міс.")} · ${r.half.after_rate}% ${L("годовых","річних")}`]],[L("Общая стоимость","Загальна вартість"),r=>[usd(r.half.total),r.half.overpay?`${L("переплата","переплата")} ${usd(r.half.overpay)}`:""]]);
       const headH=rows.length>1?96:0,rowH=rows.length===1?112:104,H=headH+params.length*rowH;
       presRound(ctx,x,y,w,H,26);ctx.fill();ctx.restore();
@@ -5500,7 +5501,7 @@ function presPaymentTable(ctx,{payment,lang,x,y,w,half=false,tag=null}){
       presRound(ctx,x,y,w,H,26);ctx.fill();ctx.restore();ctx.save();presRound(ctx,x,y,w,H,26);ctx.clip();
       ctx.fillStyle=PRES_Y.head;ctx.fillRect(x,y,w,headH);let cx=x;ctx.font=`800 20px ${PRES_SANS}`;ctx.fillStyle=PRES_Y.ink;cols.forEach(([t,f])=>{ctx.fillText(t,cx+22,y+44);cx+=w*f;});
       rows.forEach((r,k)=>{const ry=y+headH+k*rowH;ctx.fillStyle=k%2?PRES_Y.row2:PRES_Y.row;ctx.fillRect(x,ry,w,rowH);if(k){ctx.fillStyle=PRES_Y.line;ctx.fillRect(x,ry,w,2);}
-        const vals=half?[vname(r),usd(r.first),`${usd(r.half.monthly)} × ${r.half.months}`,usd(r.half.total)]:[vname(r),usd(r.first)+(r.disc?` (−${r.disc_pct||""}%)`:""),r.monthly!=null?(r.diff?`${usd(r.monthly)}→${usd(r.monthly_last)} × ${r.months}`:`${usd(r.monthly)} × ${r.months}`):"—",usd(r.total)];let cx2=x;
+        const vals=half?[vname(r),usd(r.first),`${usd(r.half.monthly)} × ${r.half.months}`,usd(r.half.total)]:[vname(r),usd(r.first)+(r.disc?` (−${r.disc_pct||""}%)`:""),r.monthly!=null?(r.grace?`${usd(r.monthly)} × ${r.grace}, ${usd(r.monthly2)} × ${r.months2}`:r.diff?`${usd(r.monthly)}→${usd(r.monthly_last)} × ${r.months}`:`${usd(r.monthly)} × ${r.months}`):"—",usd(r.total)];let cx2=x;
         vals.forEach((v,i)=>{ctx.fillStyle=PRES_Y.ink;presFit(ctx,v,800,PRES_SANS,i?28:22,16,w*cols[i][1]-34,1);ctx.fillText(v,cx2+22,ry+rowH/2+10);cx2+=w*cols[i][1];});});
       ctx.restore();y+=H+22;
     }
@@ -10339,7 +10340,7 @@ function nbCalcUnit(u, plan, v, pct, months){
   const vv = v || {};
   let price = (base + area * (Number(vv.markup_m2) || 0) + base * (Number(vv.markup_pct) || 0) / 100) * (1 - (Number(vv.disc_pct) || 0) / 100);
   // Кадор, строящиеся: в прайсе у каждой квартиры своя цена м² для каждого ПВ («50:1495;25:1540») — берём её, а не общий процент
-  const exactM2 = nbPctPrice(u, pct !== "" && pct != null ? pct : vv.first_pct); if(exactM2 && area) price = area * exactM2;
+  const exactM2 = Number(vv.exact_m2) || nbPctPrice(u, pct !== "" && pct != null ? pct : vv.first_pct); if(exactM2 && area) price = area * exactM2;
   // ремонт от застройщика (vv.reno_m2, $ за м²): добавляется к цене и целиком к первому взносу; скидки (ПВ, 100%) на него не действуют
   const reno = area * (Number(vv.reno_m2) || 0);
   const p = pct !== "" && pct != null ? Number(pct) : Number(vv.first_pct) || 0;
@@ -10355,9 +10356,13 @@ function nbCalcUnit(u, plan, v, pct, months){
   const rest = price - first; const r = (Number(vv.annual_rate) || 0) / 1200;
   // plan.scheme = "diff": тело долга равными частями, % годовых — на остаток, платёж каждый месяц уменьшается
   const diff = plan?.scheme === "diff" && r > 0 && m > 0 && rest > 0;
-  const monthly = m > 0 && rest > 0 ? (diff ? rest / m + rest * r : r > 0 ? rest * r / (1 - Math.pow(1 + r, -m)) : rest / m) : null;
+  // vv.grace_months (Кадор без ремонта): первые N месяцев — равные платежи без процентов, затем остаток под % годовых равными платежами
+  const gm = Number(vv.grace_months) || 0, grace = !diff && gm > 0 && r > 0 && m > 0 && rest > 0;
+  const left2 = grace && m > gm ? rest * (m - gm) / m : 0, monthly2 = left2 ? left2 * r / (1 - Math.pow(1 + r, -(m - gm))) : null;
+  const monthly = m > 0 && rest > 0 ? (diff ? rest / m + rest * r : grace ? rest / m : r > 0 ? rest * r / (1 - Math.pow(1 + r, -m)) : rest / m) : null;
   const std = {base, price, tier_pct:tier ? Number(tier[1]) : 0, pct:p, first:first - disc, disc, rest, months:m || null, monthly, full:base * (1 - (nbFullDisc(plan)) / 100) + reno, reno,
-    ...(diff ? {diff:true, monthly_last:rest / m * (1 + r), interest:rest * r * (m + 1) / 2, rate:Number(vv.annual_rate)} : {})};
+    ...(diff ? {diff:true, monthly_last:rest / m * (1 + r), interest:rest * r * (m + 1) / 2, rate:Number(vv.annual_rate)} : {}),
+    ...(monthly2 ? {grace:gm, monthly2, months2:m - gm, interest:monthly2 * (m - gm) - left2, rate:Number(vv.annual_rate)} : {})};
   // Свои формулы ЖК (калькулятор застройщика): считаются поверх стандартных, пустая формула = стандартная
   const F = plan?.formulas || {};
   if(!NB_CALC_FORMULAS.some(f => String(F[f.key] || "").trim())) return std;
@@ -10374,6 +10379,14 @@ function nbCalcUnit(u, plan, v, pct, months){
   return {...std, price:out.цена_итого ?? std.price, first:out.первый_взнос ?? std.first, rest:(out.цена_итого ?? std.price) - (out.первый_взнос ?? std.first),
     monthly:m > 0 ? (out.в_месяц ?? std.monthly) : null, full:out.цена_100 ?? std.full, disc:0, custom:true};
 }
+// Условия «первый год без процентов» для срока m (Кадор без ремонта)
+const nbGraceOf = (meta, m) => { const v = nbPlanVariants(meta).find(x => Number(x.grace_months) > 0 && Number(x.annual_rate) > 0 && Number(x.months) === Number(m)); return v && Number(m) > Number(v.grace_months) ? {grace:Number(v.grace_months), rate:Number(v.annual_rate)} : null; };
+// Взнос клиента больше минимального. У Кадора цена зависит от ПВ — берём ступень прайса, до которой взнос дотягивает
+const nbMineVariant = (u, meta, base, firstPay, priceInst) => { const pct = firstPay / priceInst * 100; if(!meta?.kadorr) return {...base, first_pct:pct};
+  const q = nbUnitQueue(u, meta), own = nbPlanVariants(meta).filter(x => nbVarFits(x, q) && Number(x.months) === Number(base.months)).sort((a, b) => Number(b.first_pct) - Number(a.first_pct));
+  for(const x of own){ const c = nbCalcUnit(u, meta?.plan || {}, x); if(c && c.first <= firstPay + 1){ const m2 = c.price / (Number(u.area) || 1);
+    return Number(x.first_pct) === Number(base.first_pct) && Math.abs(c.first - firstPay) < 1 ? base : {...x, exact_m2:m2, first_pct:Math.min(100, firstPay / c.price * 100)}; } }
+  return {...base, first_pct:pct}; };
 // Формулы калькулятора ЖК. Переменные: площадь, цена_м2, цена (по прайсу), пв (%), срок (мес), удорожание_м2, удорожание_проц,
 // ставка (% годовых), скидка_пв (%), скидка_100 (%), этаж, комнат + свои параметры ЖК. Функции: if, round, min, max.
 const NB_CALC_FORMULAS = [
@@ -10389,7 +10402,7 @@ const nbVariantFits = (v, first, term) => (!first || String(Number(v.first_pct))
 const nbUsd = (n) => n == null || !isFinite(n) ? "—" : "$" + Math.round(n).toLocaleString("ru-RU").replace(/,/g, " ");
 const nbVariantLabel = (v, lang) => v?.reno ? [`🛠 ${tr(lang,"С ремонтом")}`, v.first_pct ? `${tr(lang,"ПВ")} ${v.first_pct}%` : null, v.months ? `${v.months} ${tr(lang,"мес")}` : null].filter(Boolean).join(" · ") : v?.chip ? (v.months ? `${v.months} ${tr(lang,"мес")} · ${tr(lang,"ПВ мин.")}` : `${tr(lang,"Все квартиры")} · ${tr(lang,"макс. срок")}`) : [v.queue_label ? v.queue_label : v.queue ? `${v.queue} ${tr(lang,"очередь")}` : null, v.first_pct != null && v.first_pct !== "" ? `${tr(lang,"ПВ")} ${v.first_pct}%` : null,
   v.until ? `${tr(lang,"до")} ${new Date(v.until).toLocaleDateString("ru-RU", {month:"2-digit", year:"numeric"})}` : v.months ? `${v.months} ${tr(lang,"мес")}` : null,
-  Number(v.markup_m2) ? `+$${v.markup_m2}/м²` : null, Number(v.markup_pct) ? `+${v.markup_pct}%` : null, Number(v.disc_pct) ? `−${v.disc_pct}%` : null, Number(v.annual_rate) ? `${v.annual_rate}% ${tr(lang,"годовых")}` : null].filter(Boolean).join(" · ") || tr(lang,"Без условий");
+  Number(v.markup_m2) ? `+$${v.markup_m2}/м²` : null, Number(v.markup_pct) ? `+${v.markup_pct}%` : null, Number(v.disc_pct) ? `−${v.disc_pct}%` : null, Number(v.annual_rate) ? (Number(v.grace_months) ? `${v.grace_months} ${tr(lang,"мес")} 0%, ${tr(lang,"далее")} ${v.annual_rate}%` : `${v.annual_rate}% ${tr(lang,"годовых")}`) : null].filter(Boolean).join(" · ") || tr(lang,"Без условий");
 const nbSyncLine = (sync, lang) => { if(!sync?.at) return null; const d = new Date(sync.at).toLocaleDateString("ru-RU", {day:"2-digit", month:"2-digit"});
   return sync.ok ? [`🔄 ${d}`, sync.free != null && `${sync.free} ${tr(lang,"свободных")}`, sync.new ? `+${sync.new} ${tr(lang,"новых")}` : null, sync.sold ? `${sync.sold} ${tr(lang,"продано")}` : null, sync.changed ? `${sync.changed} ${tr(lang,"цен изменилось")}` : null].filter(Boolean).join(" · ") : `⚠ ${d}: ${sync.error}`; };
 const nbFileToB64 = (file) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = rej; r.readAsDataURL(file); });
@@ -10575,10 +10588,11 @@ function nbPosMap(units){
 // Строки таблицы оплаты — только варианты, которые выбрал менеджер
 function nbPaymentFor(u, plan, vs, withFull){
   const rows = vs.map(x => { const k = nbCalcUnit(u, plan, x); if(!k) return null;
-    return {pct:Math.round(k.pct || 0), first:Math.round(k.first), disc:k.disc > 0 ? Math.round(k.disc) : null, disc_pct:k.disc > 0 ? nbFirstDisc(plan).pct || null : null, months:k.months || null, ...(k.reno > 0 ? {reno:Math.round(k.reno)} : {}), monthly:k.monthly != null ? Math.round(k.monthly) : null, total:Math.round(k.price - (k.disc || 0) + (k.diff ? k.interest : 0)),
+    return {pct:Math.round(k.pct || 0), first:Math.round(k.first), disc:k.disc > 0 ? Math.round(k.disc) : null, disc_pct:k.disc > 0 ? nbFirstDisc(plan).pct || null : null, months:k.months || null, ...(k.reno > 0 ? {reno:Math.round(k.reno)} : {}), monthly:k.monthly != null ? Math.round(k.monthly) : null, total:Math.round(k.price - (k.disc || 0) + (k.diff || k.grace ? k.interest : 0)),
       rate:Number(x.annual_rate) || null, until:x.until ? String(x.until).slice(0, 10) : null,
       // убывающий платёж: для полного графика в презентации (остаток, срок, ставка)
-      ...(k.diff ? {diff:true, monthly_last:Math.round(k.monthly_last), interest:Math.round(k.interest), rest:Math.round(k.rest * 100) / 100} : {})}; }).filter(Boolean).slice(0, 6);
+      ...(k.diff ? {diff:true, monthly_last:Math.round(k.monthly_last), interest:Math.round(k.interest), rest:Math.round(k.rest * 100) / 100} : {}),
+      ...(k.grace ? {grace:k.grace, monthly2:Math.round(k.monthly2), months2:k.months2, interest:Math.round(k.interest)} : {})}; }).filter(Boolean).slice(0, 6);
   const c = nbCalcUnit(u, plan, {}); const resale = nbFullOnly(u);
   const full = withFull && c ? Math.round(resale ? c.base : (c.full ?? c.base)) : null;
   // 100% оплата с ремонтом: скидка — только на квартиру, ремонт по полной цене
@@ -10673,7 +10687,7 @@ function NbPlanModal({s, lang, onClose, onSaved}){
   const cleanPlan = () => ({variants:variants.map(v => Object.fromEntries(Object.entries({first_pct:numOr(v.first_pct), months:v.until ? undefined : numOr(v.months), until:v.until || undefined,
       markup_m2:numOr(v.markup_m2), markup_pct:numOr(v.markup_pct), annual_rate:numOr(v.annual_rate), queue:v.queue || undefined,
       // поля, которые в этом окне не редактируются (подпись сегмента, скидка варианта, ступени скидки за ПВ) — сохраняем как были
-      queue_label:v.queue_label || undefined, reno:v.reno ? true : undefined, reno_m2:numOr(v.reno_m2), no_first_disc:v.no_first_disc ? true : undefined, disc_pct:numOr(v.disc_pct), disc_tiers:Array.isArray(v.disc_tiers) && v.disc_tiers.length ? v.disc_tiers : undefined}).filter(([, x]) => x !== undefined && !Number.isNaN(x)))).filter(v => Object.keys(v).length),
+      queue_label:v.queue_label || undefined, reno:v.reno ? true : undefined, reno_m2:numOr(v.reno_m2), grace_months:numOr(v.grace_months), no_first_disc:v.no_first_disc ? true : undefined, disc_pct:numOr(v.disc_pct), disc_tiers:Array.isArray(v.disc_tiers) && v.disc_tiers.length ? v.disc_tiers : undefined}).filter(([, x]) => x !== undefined && !Number.isNaN(x)))).filter(v => Object.keys(v).length),
     client_text:clientText.trim() || undefined,
     default_idx:def, first_disc_from:numOr(extra.first_disc_from), first_disc_pct:numOr(extra.first_disc_pct), full_disc_pct:numOr(extra.full_disc_pct), note:extra.note.trim() || undefined,
     formulas:Object.fromEntries(Object.entries(formulas).map(([k, x]) => [k, String(x || "").trim()]).filter(([, x]) => x)),
@@ -10932,7 +10946,7 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
     if(f.rooms !== "" && (f.rooms === "4" ? !(u.rooms >= 4) : String(u.rooms ?? "") !== f.rooms)) return false;
     if(f.area !== "" && (() => { const [lo, hi] = NB_AREA_RANGES[Number(f.area)]; const a = Number(u.area); return !(a >= lo && a < hi); })()) return false;
     if(f.budget && !(c && (!v.first_pct ? c.price : c.first) <= Number(f.budget))) return false;
-    if(f.monthly && !(c?.monthly != null && c.monthly <= Number(f.monthly))) return false;
+    if(f.monthly && !(c?.monthly != null && Math.max(c.monthly, c.monthly2 || 0) <= Number(f.monthly))) return false;
     // этаж от / до: число из базы (может прийти строкой), «до» меньше «от» — меняем местами
     if(f.floorMin !== "" || f.floorMax !== ""){ const fl = u.floor == null || u.floor === "" ? NaN : Number(u.floor);
       let lo = f.floorMin === "" || f.floorMin === "-" ? null : Number(f.floorMin), hi = f.floorMax === "" || f.floorMax === "-" ? null : Number(f.floorMax);
@@ -10950,7 +10964,7 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
     const lines = [`${source.title}${u.section ? `, ${tr(lang,"секция")} ${u.section}` : ""}`, `№ ${u.unit_no}${u.floor != null ? ` · ${u.floor} ${tr(lang,"эт.")}` : ""}${u.rooms != null ? ` · ${u.rooms === 0 ? tr(lang,"студия") : u.rooms + " " + tr(lang,"комн.")}` : ""} · ${u.area} м²`,
       `${tr(lang,"Цена")}: ${nbUsd(c?.base)}${u.price_m2 ? ` (${nbUsd(u.price_m2)}/м²)` : ""}`,
       c?.reno > 0 ? `🛠 ${tr(lang,"Ремонт")}: ${nbUsd(c.reno)} · ${tr(lang,"с ремонтом")} ${nbUsd(c.price)}` : null,
-      c && c.months ? `${tr(lang,"Рассрочка")}: ${tr(lang,"первый взнос")} ${c.pct}% — ${nbUsd(c.first)}, ${tr(lang,"далее")} ${nbUsd(c.monthly)}${c.diff ? ` → ${nbUsd(c.monthly_last)}` : ""} × ${c.months} ${tr(lang,"мес")}${c.diff ? ` (${c.rate}% ${tr(lang,"годовых на остаток, платёж уменьшается")}; ${tr(lang,"итого")} ${nbUsd(c.price - c.disc + c.interest)})` : c.price > c.base ? ` (${tr(lang,"итого")} ${nbUsd(c.price - c.disc)})` : ""}` : null,
+      c && c.months ? `${tr(lang,"Рассрочка")}: ${tr(lang,"первый взнос")} ${c.pct}% — ${nbUsd(c.first)}, ${tr(lang,"далее")} ${c.grace ? `${nbUsd(c.monthly)} × ${c.grace} ${tr(lang,"мес")} (0%), ${tr(lang,"затем")} ${nbUsd(c.monthly2)} × ${c.months2} ${tr(lang,"мес")} (${c.rate}% ${tr(lang,"годовых")}; ${tr(lang,"итого")} ${nbUsd(c.price - c.disc + c.interest)})` : `${nbUsd(c.monthly)}${c.diff ? ` → ${nbUsd(c.monthly_last)}` : ""} × ${c.months} ${tr(lang,"мес")}`}${c.grace ? "" : c.diff ? ` (${c.rate}% ${tr(lang,"годовых на остаток, платёж уменьшается")}; ${tr(lang,"итого")} ${nbUsd(c.price - c.disc + c.interest)})` : c.price > c.base ? ` (${tr(lang,"итого")} ${nbUsd(c.price - c.disc)})` : ""}` : null,
       (() => { const o = nbDiscOffer(u, source.meta, v); return o ? `${tr(lang,"При ПВ")} ${o.from}% — ${tr(lang,"скидка")} ${o.disc_pct}% ${tr(lang,"на первый взнос")}: ${nbUsd(o.first)} (${tr(lang,"экономия")} ${nbUsd(o.disc)}), ${tr(lang,"далее")} ${nbUsd(o.monthly)} × ${o.months} ${tr(lang,"мес")}` : null; })(),
       nbFullDisc(plan) ? `${tr(lang,"При 100% оплате")}${c?.reno > 0 ? ` (${tr(lang,"с ремонтом")})` : ""}: ${nbUsd(c?.full)}` : null].filter(Boolean).join("\n");
     try { if(navigator.share){ await navigator.share({text:lines}); return; } await navigator.clipboard.writeText(lines); setNote(tr(lang,"Текст скопирован — вставьте клиенту в Viber / Telegram / WhatsApp")); setTimeout(() => setNote(""), 3000); } catch {}
@@ -11014,7 +11028,8 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
             {c && c.reno > 0 && <div><small>🛠 {tr(lang,"Ремонт")}</small><b>{nbUsd(c.reno)}</b></div>}
             {c && c.price > c.base + 1 && <div><small>{c.reno > 0 ? tr(lang,"С ремонтом") : tr(lang,"В рассрочку")}</small><b>{nbUsd(c.price)}</b></div>}
             {c && c.pct > 0 && <div><small>{tr(lang,"Первый взнос")} {c.pct}%{c.disc > 0 ? ` · −${nbFirstDisc(plan).pct}%` : ""}</small><b>{nbUsd(c.first)}</b></div>}
-            {c?.monthly != null && <div><small>{tr(lang,"В месяц")} × {c.months}</small><b>{nbUsd(c.monthly)}{c.diff ? ` → ${nbUsd(c.monthly_last)}` : ""}</b></div>}
+            {c?.monthly != null && <div><small>{tr(lang,"В месяц")} × {c.grace || c.months}</small><b>{nbUsd(c.monthly)}{c.diff ? ` → ${nbUsd(c.monthly_last)}` : ""}</b></div>}
+            {c?.grace && <div><small>{tr(lang,"Затем")} × {c.months2} · {c.rate}%</small><b>{nbUsd(c.monthly2)}</b></div>}
             {nbFullDisc(plan) ? <div><small>100% −{nbFullDisc(plan)}%</small><b>{nbUsd(c?.full)}</b></div> : null}
           </div>
           {kd && u.note && <small style={{display:"block", color:u.condition === "reno" ? "#0F7B3F" : undefined}}>{u.condition === "reno" ? "🛠 " : ""}{u.note}</small>}

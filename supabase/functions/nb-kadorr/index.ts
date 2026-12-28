@@ -139,9 +139,12 @@ function renoPlan(t: any) {
   return { seg_chips: true, default_idx: steps.length - 1, variants: [...v("base", t.base, "Базовий / Стандарт"), ...v("prem", t.prem, "Преміум")],
     note: `Квартири з ремонтом: розстрочка до ${t.months} міс., залишок під ${t.rate}% річних. Перший внесок: «базовий» і «стандарт» — від ${t.base}%, «преміум» (і якщо тип ремонту не вказано) — від ${t.prem}%.` };
 }
-function docPlan(units: Unit[], pcts: number[]) {
+// inst (meta.kadorr.installment) — решение владелицы 28.12: { months: [...], grace: 12, rate: 9 }: год без процентов, остаток под 9% годовых
+function docPlan(units: Unit[], pcts: number[], inst: any = null) {
   // удорожание по каждому ПВ — для фильтров; точная цена м² квартиры при этом ПВ — из файла (nb_units.price_increase_note)
   const variants = pcts.map((p) => { const k = units.filter((u) => u.pm2 && u.byPct?.[p]).map((u) => u.byPct![p] / u.pm2! - 1).sort((a, b) => a - b); return { first_pct: p, markup_pct: Math.round((k[Math.floor(k.length / 2)] || 0) * 10000) / 100 }; });
+  if (inst?.months?.length) { const all = variants.flatMap((v) => inst.months.map((m: number) => ({ ...v, months: m, ...(m > (inst.grace || 0) && inst.rate ? { annual_rate: inst.rate, ...(inst.grace ? { grace_months: inst.grace } : {}) } : {}) })));
+    return { variants: all, default_idx: all.length - 1, note: inst.note || undefined }; }
   return { variants, default_idx: Math.max(0, variants.length - 1), note: "Ціна м² залежить від першого внеску — береться з прайсу забудовника для кожної квартири. Строк розстрочки в прайсі не вказано." };
 }
 // условия, указанные в самом прайсе дома (64): один ПВ на все квартиры, срок — ступенями до максимального
@@ -157,8 +160,11 @@ function calcOf(u: Unit, plan: any) {
   const v = vs.find((x) => x.first_pct === def?.first_pct && x.months === def?.months) || vs.filter((x) => (Number(x.first_pct) || 0) === min).sort((a, b) => (Number(b.months) || 0) - (Number(a.months) || 0))[0] || {};
   const pct = Number(v.first_pct) || 0, m = Number(v.months) || 0, r = (Number(v.annual_rate) || 0) / 1200;
   const exact = u.byPct?.[String(pct)]; const price = exact ? u.area! * exact : u.total * (1 + (Number(v.markup_pct) || 0) / 100) + (u.area || 0) * (Number(v.markup_m2) || 0);
-  const first = price * pct / 100, rest = price - first; const mon = m > 0 && rest > 0 ? (r ? rest * r / (1 - Math.pow(1 + r, -m)) : rest / m) : null;
-  return { base: Math.round(u.total), price: Math.round(price), first_pct: pct, first: Math.round(first), rest: Math.round(rest), months: m || null, monthly: mon == null ? null : Math.round(mon), full_price: Math.round(u.total), variants: vs.length };
+  // с льготным периодом (grace_months) monthly — платёж первых месяцев (без процентов), monthly2 — после них
+  const g = r && Number(v.grace_months) > 0 ? Number(v.grace_months) : 0;
+  const first = price * pct / 100, rest = price - first; const mon = m > 0 && rest > 0 ? (r && !g ? rest * r / (1 - Math.pow(1 + r, -m)) : rest / m) : null;
+  return { base: Math.round(u.total), price: Math.round(price), first_pct: pct, first: Math.round(first), rest: Math.round(rest), months: m || null, monthly: mon == null ? null : Math.round(mon), full_price: Math.round(u.total), variants: vs.length,
+    ...(g && m > g && rest > 0 ? { grace: g, months2: m - g, monthly2: Math.round(rest * (m - g) / m * r / (1 - Math.pow(1 + r, -(m - g)))) } : {}) };
 }
 
 // ---------- дома в CRM ----------
@@ -176,9 +182,10 @@ async function ensureSource(srcs: any[], house: number, street: string, kind: Ki
 async function storeHouse(src: any, units: Unit[], covered: Set<string>, terms: any, pcts: number[] | null, file: string, trigger: string, own: any = null) {
   const now = new Date().toISOString(); const { data: fr } = await db.from("nb_sources").select("meta").eq("id", src.id).single(); const meta: any = fr?.meta || src.meta || {};
   // условия меняем, только если они изменились в файле — правки администратора в калькуляторе не затираются
-  const hasReno = units.some((u) => u.kind === "r"); const sig = hasReno && terms ? JSON.stringify(terms) : own ? "own:" + JSON.stringify(own) : pcts?.length ? "pct:" + pcts.join() : null;
-  if (sig && sig !== meta.kadorr?.terms) { const months = meta.plan?.variants?.[0]?.months, text = meta.plan?.client_text; meta.plan = hasReno ? renoPlan(terms) : own ? housePlan(own) : docPlan(units.filter((u) => u.kind === "d"), pcts!);
-    if (!hasReno && !own && months) meta.plan.variants.forEach((v: any) => v.months = months); // срок, который вписал администратор, сохраняем
+  const hasReno = units.some((u) => u.kind === "r"); if (meta.kadorr?.installment) own = null; // условия задала владелица — файл их не перебивает
+  const sig = hasReno && terms ? JSON.stringify(terms) : own ? "own:" + JSON.stringify(own) : pcts?.length ? "pct:" + pcts.join() : null;
+  if (sig && sig !== meta.kadorr?.terms) { const months = meta.plan?.variants?.[0]?.months, text = meta.plan?.client_text; meta.plan = hasReno ? renoPlan(terms) : own ? housePlan(own) : docPlan(units.filter((u) => u.kind === "d"), pcts!, meta.kadorr?.installment);
+    if (!hasReno && !own && months && !meta.kadorr?.installment) meta.plan.variants.forEach((v: any) => v.months = months); // срок, который вписал администратор, сохраняем
     if (text) meta.plan.client_text = text; // описание для презентации сохраняем
     if (hasReno) meta.queue_rules = RULES; meta.kadorr = { ...meta.kadorr, terms: sig };
     const d = meta.plan.variants[meta.plan.default_idx]; meta.first_pct = d.first_pct; if (d.months) meta.months = d.months; }
