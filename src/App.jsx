@@ -3722,7 +3722,7 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
       <b>🏗 {T("Новостройки под клиента")}: {busy === "search" ? "…" : total ? `${total} ${T("вариантов в")} ${zhk} ${T("ЖК")}` : T("нет вариантов")}</b><i>{open ? "▴" : "▾"}</i>
     </button>}
     <small className="muted">{tsum ? `${T("Условия клиента")}: ${tsum}` : T("В карточке нет условий оплаты — укажите первый взнос, платёж в месяц или бюджет")}</small>
-    {terms?.renovation && !bare && <small style={{color:"#B45309"}}>🛠 {T("Клиент хочет с ремонтом — показаны только ЖК с ремонтом (Одеські Традиції).")}</small>}
+    {terms?.renovation && !bare && <small style={{color:"#B45309"}}>🛠 {T("Клиент хочет с ремонтом — показаны только квартиры с ремонтом.")}</small>}
     {/* 22.12: кнопка «без ремонта» — сразу видна, без раскрытия блока */}
     {terms?.renovation && !bare && busy !== "search" && <McBtn tone="dark" style={{minHeight:50, fontSize:15, background:"#B45309", borderColor:"#B45309", color:"#fff"}} onClick={() => { setOpen(true); showBare(); }}>🧱 {T("Рассмотреть варианты без ремонта")}</McBtn>}
     {terms?.renovation && bare && <small style={{color:"#166534", fontWeight:700}}>🧱 {T("Показаны и варианты без ремонта")}</small>}
@@ -10326,6 +10326,7 @@ const nbFullDisc = (plan) => { const a = nbPromoAuto(plan, "full"); if(a) return
 const nbFirstDisc = (plan) => { const a = nbPromoAuto(plan, "first"); if(a) return {pct:Number(a.pct), from:Number(a.from) || 0};
   if(!plan?.first_disc_pct || (plan.first_disc_until && nbToday() > plan.first_disc_until)) return {pct:0, from:0};
   return {pct:Number(plan.first_disc_pct) || 0, from:Number(plan.first_disc_from) || 0}; };
+const nbPctPrice = (u, p) => { const m = p == null || p === "" ? null : String(u?.price_increase_note || "").match(new RegExp(`(?:^|;)${Number(p)}:([\\d.]+)`)); return m ? Number(m[1]) : null; };
 // Расчёт одной квартиры: v — вариант условий; pct / months — то, что вписал менеджер (необязательно)
 function nbCalcUnit(u, plan, v, pct, months){
   const area = Number(u.area) || 0;
@@ -10333,6 +10334,8 @@ function nbCalcUnit(u, plan, v, pct, months){
   if(base == null) return null;
   const vv = v || {};
   let price = (base + area * (Number(vv.markup_m2) || 0) + base * (Number(vv.markup_pct) || 0) / 100) * (1 - (Number(vv.disc_pct) || 0) / 100);
+  // Кадор, строящиеся: в прайсе у каждой квартиры своя цена м² для каждого ПВ («50:1495;25:1540») — берём её, а не общий процент
+  const exactM2 = nbPctPrice(u, pct !== "" && pct != null ? pct : vv.first_pct); if(exactM2 && area) price = area * exactM2;
   // ремонт от застройщика (vv.reno_m2, $ за м²): добавляется к цене и целиком к первому взносу; скидки (ПВ, 100%) на него не действуют
   const reno = area * (Number(vv.reno_m2) || 0);
   const p = pct !== "" && pct != null ? Number(pct) : Number(vv.first_pct) || 0;
@@ -10622,7 +10625,7 @@ function nbUnitToItem(u, source, vs, lang, {full=false, pos=null}={}){
     rooms:u.property_type === "commercial" ? null : u.rooms, area:u.area, floor:u.floor, description:desc, photo_urls:photos, main_photo_url:photos[0] || null,
     // есть планировка квартиры с сайта — план этажа целиком не нужен (он показывается с выделенной квартирой)
     layout:flat_plan || hideP ? null : (nbUnitPlanFor(u, source.meta, pos) || nbCardPlanFor(u, source.meta) || nbLayoutFor(u, source.meta?.media)), flat_plan, payment,
-    advantages:adv, condition:renoM2 ? L("Новостройка · ремонт от застройщика по желанию","Новобудова · ремонт від забудовника за бажанням") : source.meta?.renovation ? L("Новостройка с ремонтом","Новобудова з ремонтом") : L("Новостройка","Новобудова"), property_type:office ? L("Офис в бизнес-центре","Офіс у бізнес-центрі") : u.property_type === "commercial" ? L("Коммерческое помещение","Комерційне приміщення") : L("Квартира в новостройке","Квартира в новобудові"), contact_name:"", contact_phone:""};
+    advantages:adv, condition:renoM2 ? L("Новостройка · ремонт от застройщика по желанию","Новобудова · ремонт від забудовника за бажанням") : (u.condition ? u.condition === "reno" : source.meta?.renovation && !source.meta?.kadorr) ? L("Новостройка с ремонтом","Новобудова з ремонтом") : L("Новостройка","Новобудова"), property_type:office ? L("Офис в бизнес-центре","Офіс у бізнес-центрі") : u.property_type === "commercial" ? L("Коммерческое помещение","Комерційне приміщення") : L("Квартира в новостройке","Квартира в новобудові"), contact_name:"", contact_phone:""};
 }
 // Объект презентации новостройки → вид клиентской страницы (как в публичной подборке): для «👁 Смотреть»
 const nbPreviewOf = (it) => it && ({title:it.title, price:it.price, currency:it.currency || "USD", city:it.city, district:it.district, rooms:it.rooms, area:it.area, floor:it.floor,
@@ -10839,7 +10842,8 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
     if(k >= 0) return k; if(nbHasSegVariants(source.meta, variants)) return -1;
     return plan.seg_chips ? 0 : Math.min(Number(plan.default_idx) || 0, Math.max(0, variants.length - 1)); });
   const pct = "", months = "";
-  const [f,setF] = useState({rooms:"", area:"", budget:"", monthly:"", floorMin:"", floorMax:"", type:onlyType || "apartment", q:""});
+  const kd = source.meta?.kadorr || null; // дом Кадора: наличие из Telegram-чата, фильтр «с ремонтом / без ремонта»
+  const [f,setF] = useState({rooms:"", area:"", budget:"", monthly:"", floorMin:"", floorMax:"", type:onlyType || "apartment", q:"", reno:kd ? prefer?.kdReno || "" : ""});
   const [sort,setSort] = useState("price");
   const [limit,setLimit] = useState(40);
   const [note,setNote] = useState("");
@@ -10886,17 +10890,18 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
         setTgPromos((data || []).map(n => ({...n, inbox:st.get(n.id) || null})).filter(n => (n.inbox && n.inbox.status !== "skipped") || /акці|акци|знижк|скидк|розстроч|рассроч|розтермін|подар|бонус|black|умов[иа]\s*(продаж|оплат)|услови[яе]\s*(продаж|оплат)|без\s*(подорож|удорож)|ціни?\s*(буде|будут)|подорожча|подорожан/i.test(n.content || "")).slice(0, 6)); });
     return () => { alive = false; }; }, [source.id]);
   const [fresh,setFresh] = useState(null);       // сверка наличия с шахматкой на Диске: {at, changed, sold}
-  const UNIT_COLS = "id,unit_key,unit_no,section,floor,rooms,area,price_m2,total_price,property_type,note,first_seen_at,price_history,last_seen_at";
+  const UNIT_COLS = "id,unit_key,unit_no,section,floor,rooms,area,price_m2,total_price,property_type,note,first_seen_at,price_history,last_seen_at,condition,price_increase_note";
   const loadUnits = () => supabase.from("nb_units").select(UNIT_COLS).eq("nb_source_id", source.id).eq("status", "free").limit(2000).then(({data}) => nbRoomsFill(data || []));
   // Актуальное наличие: сервер сверяет шахматку на Диске (не чаще раза в 10 минут, без изменений — только отпечаток файла)
-  const syncFresh = async () => { try{ const {data} = await supabase.functions.invoke("nb-fresh", {body:{source_id:source.id}}); return data || {}; }catch{ return {}; } };
+  const syncFresh = async () => { try{ const {data} = await supabase.functions.invoke(kd ? "nb-kadorr" : "nb-fresh", {body:{source_id:source.id}}); return data || {}; }catch{ return {}; } };
   useEffect(() => { let alive = true;
     loadUnits().then(list => { if(!alive) return; setUnits(list);
       // ЖК только с офисами/коммерцией (БЦ) — сразу показываем всё, а не «Квартиры» (там было бы пусто)
       if(!onlyType && list.length && !list.some(u => (u.property_type || "apartment") === "apartment")) setF(x => ({...x, type:""})); });
-    syncFresh().then(async r => { if(!alive) return; setFresh({changed:!!r.changed});
+    syncFresh().then(async r => { if(!alive) return; setFresh({changed:!!r.changed, checked:r.checked || null, error:r.error || null});
       if(r.changed){ const list = await loadUnits(); if(alive) setUnits(list); } });
     return () => { alive = false; }; }, [source.id]);
+  if(kd && units && !units.length) return <div className="card nbEmpty"><p className="muted">✈ {tr(lang,"Свободных квартир пока нет. Как только в Telegram-чате Кадора появится файл по этому дому, CRM загрузит его сама.")}</p></div>;
   if(units == null || !units.length) return null;
   const defIdx = Math.min(Number(plan.default_idx) || 0, Math.max(0, variants.length - 1));
   const hasSeg = nbHasSegVariants(source.meta, variants);
@@ -10919,6 +10924,7 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
     // кнопка срока (seg_chips): только квартиры, где этот срок есть у застройщика — без подмены на более короткий
     if(v.chip && v.months && !nbHasTerm(u, source.meta, v.months)) return false;
     if(f.type && (u.property_type || "apartment") !== f.type) return false;
+    if(f.reno && (u.condition === "reno") !== (f.reno === "reno")) return false;
     if(f.rooms !== "" && (f.rooms === "4" ? !(u.rooms >= 4) : String(u.rooms ?? "") !== f.rooms)) return false;
     if(f.area !== "" && (() => { const [lo, hi] = NB_AREA_RANGES[Number(f.area)]; const a = Number(u.area); return !(a >= lo && a < hi); })()) return false;
     if(f.budget && !(c && (!v.first_pct ? c.price : c.first) <= Number(f.budget))) return false;
@@ -10947,7 +10953,8 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
   };
   return <div className="card nbCalc" style={{border:"1.5px solid #F5C518", marginBottom:12}}>
     <button className="nbHelpHead" onClick={() => setOpen(!open)}>🏠 <b>{tr(lang,"Наличие и рассрочка")}</b> · {units.filter(u => (u.property_type || "apartment") === (onlyType || "apartment")).length || units.length} {tr(lang,"свободных")}{updated ? ` · ${tr(lang,"обновлено")} ${updated}` : ""} <i>{open ? "▴" : "▾"}</i></button>
-    {fresh?.changed && <small className="muted" style={{display:"block", margin:"4px 2px"}}>🔄 {tr(lang,"Наличие и площади обновлены по шахматке с Диска")}</small>}
+    {kd ? <small className={fresh?.error ? "feedSrcErr" : "muted"} style={{display:"block", margin:"4px 2px"}}>{fresh == null ? `✈ ${tr(lang,"Сверяю наличие с Telegram-чатом Кадора…")}` : fresh.error ? `⚠ ${tr(lang,"Сверка с чатом Кадора")}: ${fresh.error}` : `✓ ${tr(lang,"Сверено с Telegram-чатом Кадора")}${fresh.checked ? ` ${new Date(fresh.checked).toLocaleString("ru-RU", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"})}` : ""}${fresh.changed ? ` · ${tr(lang,"наличие обновлено")}` : ""}`}</small>
+      : fresh?.changed && <small className="muted" style={{display:"block", margin:"4px 2px"}}>🔄 {tr(lang,"Наличие и площади обновлены по шахматке с Диска")}</small>}
     {planJob && <small className={planJob.error ? "feedSrcErr" : "muted"} style={{display:"block", margin:"4px 2px"}}>🗂 {planJob.error ? `${tr(lang,"Планировки с Диска")}: ${planJob.error}`
       : planJob.total != null && planJob.done == null ? `${tr(lang,"Обновляю планировки квартир с Диска")}: ${planJob.i + 1} / ${planJob.total}`
       : `${tr(lang,"Планировки квартир с Диска обновлены")}: ${planJob.done}${planJob.failed?.length ? ` · ${tr(lang,"не получилось")}: ${planJob.failed.map(f => f.name).join(", ")}` : ""}`}</small>}
@@ -10968,13 +10975,14 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
           <div>{String(n.content || "").slice(0, 1200) || tr(lang,"(картинка — смотрите в ленте новостей)")}</div></div>)}
       </details>}
       {variants.length > 1 && <><small className="muted">{tr(lang,"Вариант рассрочки")}:</small><div className="nbChips">{hasSeg && <button className={cn(vi < 0 && "on")} onClick={() => setVi(-1)}>{tr(lang,"Все условия")} · {typeUnits.length}</button>}{variants.map((x, i) => hasSeg && x.queue != null && !x.chip && !x.reno && !segCount(x) ? null : <button key={i} className={cn(i === vi && "on")} onClick={() => setVi(i)}>{nbVariantLabel(x, lang)}{hasSeg && x.queue != null && !x.chip && !x.reno ? ` · ${segCount(x)}` : ""}{x.chip ? ` · ${x.months ? units.filter(u => nbHasTerm(u, source.meta, x.months)).length : units.length} ${tr(lang,"кв.")}` : x.reno ? ` · ${units.filter(u => nbRenoM2(u, source.meta)).length} ${tr(lang,"кв.")}` : ""}</button>)}</div>
-        {v.chip && (() => { // по секциям: где какой максимальный срок — чтобы было видно, почему квартиры не в списке
+        {v.chip && !kd && (() => { // по секциям: где какой максимальный срок — чтобы было видно, почему квартиры не в списке
           const secs = new Map(); units.forEach(u => { const k = nbUnitSection(u, source.meta); const own = nbOwnVariants(u, source.meta);
             const mx = own.length ? Math.max(...own.map(x => Number(x.months) || 0)) : 0; secs.set(k, Math.max(secs.get(k) ?? 0, mx)); });
           const list = [...secs].sort((a, b) => b[1] - a[1] || Number(b[0]) - Number(a[0]));
           return <small className="muted" style={{display:"block", margin:"2px 0 6px"}}>{list.map(([k, mx]) => `${tr(lang,"Секция")} ${k} — ${mx ? `${tr(lang,"до")} ${mx} ${tr(lang,"мес")}` : tr(lang,"только 100% оплата")}`).join(" · ")}</small>; })()}</>}
       {variants.length === 1 && <small className="muted">{tr(lang,"Условия")}: {nbVariantLabel(v, lang)}</small>}
       {!variants.length && <small className="muted">{tr(lang,"Администратор ещё не задал условия рассрочки — показаны цены без расчёта")}</small>}
+      {kd && units.some(u => u.condition) && <div className="nbChips">{[["", "Все"], ["reno", "С ремонтом"], ["none", "Без ремонта"]].map(([k, l]) => <button key={k} className={cn(f.reno === k && "on")} onClick={() => setF({...f, reno:k})}>{k === "reno" ? "🛠 " : k === "none" ? "🧱 " : ""}{tr(lang,l)} · {typeUnits.filter(u => !k || (u.condition === "reno") === (k === "reno")).length}</button>)}</div>}
       <div className="nbCalcVars">
         {!onlyType && <label><small>{tr(lang,"Комнат")}</small><select className="input" value={f.rooms} onChange={e => setF({...f, rooms:e.target.value})}><option value="">{tr(lang,"Все")}</option>{roomsList.map(([r, n]) => <option key={r} value={String(r)} disabled={!n}>{r === 0 ? tr(lang,"Студия") : r === 4 ? "4+" : r} ({n})</option>)}</select></label>}
         <label><small>{tr(lang,"Площадь")}</small><select className="input" value={f.area} onChange={e => setF({...f, area:e.target.value})}><option value="">{tr(lang,"Любая")}</option>{areaList.map(([i, label, n]) => <option key={i} value={String(i)}>{lang === "uk" ? label.replace(/^от /, "від ") : label} ({n})</option>)}</select></label>
@@ -11005,7 +11013,8 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
             {c?.monthly != null && <div><small>{tr(lang,"В месяц")} × {c.months}</small><b>{nbUsd(c.monthly)}{c.diff ? ` → ${nbUsd(c.monthly_last)}` : ""}</b></div>}
             {nbFullDisc(plan) ? <div><small>100% −{nbFullDisc(plan)}%</small><b>{nbUsd(c?.full)}</b></div> : null}
           </div>
-          {v.chip && !nbOwnVariants(u, source.meta).length && <small className="muted" style={{display:"block"}}>{tr(lang,"Только 100% оплата")}</small>}
+          {kd && u.note && <small style={{display:"block", color:u.condition === "reno" ? "#0F7B3F" : undefined}}>{u.condition === "reno" ? "🛠 " : ""}{u.note}</small>}
+          {v.chip && !nbOwnVariants(u, source.meta).length && <small className="muted" style={{display:"block"}}>{kd ? tr(lang,"Без ремонта · условия рассрочки в файле не указаны, цена при 100% оплате") : tr(lang,"Только 100% оплата")}</small>}
           {!v.reno && nbRenoM2(u, source.meta) > 0 && <small style={{display:"block", color:"#0F7B3F"}}>🛠 {tr(lang,"Можно с ремонтом")}: +{nbUsd(nbRenoM2(u, source.meta) * (Number(u.area) || 0))} ({nbUsd(nbRenoM2(u, source.meta))}/м²)</small>}
           {(() => { const o = nbDiscOffer(u, source.meta, v); return o && <small style={{display:"block", color:"#B45309", margin:"2px 0 4px"}}>💡 {tr(lang,"При ПВ")} {o.from}% {tr(lang,"скидка")} {o.disc_pct}%: {tr(lang,"взнос")} {nbUsd(o.first)} ({tr(lang,"экономия")} {nbUsd(o.disc)}), {tr(lang,"далее")} {nbUsd(o.monthly)} × {o.months}</small>; })()}
           <div style={{display:"flex", gap:6}}>
@@ -11078,6 +11087,11 @@ Object.assign(uiCalendar.uk, {"Для презентации клиенту":"Д
   "Текст":"Текст", "В презентацию":"У презентацію", "Варианты оплаты в презентации":"Варіанти оплати в презентації", "Дом":"Будинок", "Диск":"Диск", "(картинка — смотрите в ленте новостей)":"(картинка — дивіться у стрічці новин)", "Только 100%":"Лише 100%", "При ПВ":"При ПВ", "скидка":"знижка", "взнос":"внесок", "экономия":"економія", "на первый взнос":"на перший внесок", "очередь":"черга", "Акция":"Акція", "Акции и условия застройщика":"Акції та умови забудовника", "шахматка, файлы на Диске, Telegram":"шахматка, файли на Диску, Telegram", "Наличие и площади обновлены по шахматке с Диска":"Наявність і площі оновлено за шахматкою з Диска", "Уже продано / в брони по шахматке — убрано из презентации:":"Вже продано / в броні за шахматкою — прибрано з презентації:", "Поквартирные планировки с Диска":"Поквартирні планування з Диска", "CRM сама находит на Диске папки «Поквартирные планировки» (новые секции и очереди тоже), вырезает чертёж без текста и подбирает к квартире по секции, стояку и площади. Если площадь не распознана или неверна — поправьте её здесь.":"CRM сама знаходить на Диску папки «Поквартирні планування» (нові секції та черги теж), вирізає креслення без тексту й підбирає до квартири за секцією, стояком і площею. Якщо площу не розпізнано або вона неправильна — виправте її тут.", "стояк":"стояк", "Секция":"Секція", "Планировки с Диска":"Планування з Диска", "Обновляю планировки квартир с Диска":"Оновлюю планування квартир з Диска", "Планировки квартир с Диска обновлены":"Планування квартир з Диска оновлено", "не получилось":"не вийшло", "Нет связи с сервером — проверьте интернет и обновите страницу. Квартиры и расчёты выше работают.":"Немає зв'язку із сервером — перевірте інтернет і оновіть сторінку. Квартири й розрахунки вище працюють.", "Если на сайте ЖК можно нажать на квартиру и увидеть её планировку — вставьте ссылку. CRM подберёт планировку к каждой квартире по номеру и площади и покажет её клиенту в презентации.":"Якщо на сайті ЖК можна натиснути на квартиру й побачити її планування — вставте посилання. CRM підбере планування до кожної квартири за номером і площею та покаже його клієнту в презентації.", "Клиент увидит только отмеченные варианты — таблицей.":"Клієнт побачить лише позначені варіанти — таблицею.", "100% оплата":"100% оплата", "Не выбран ни один вариант — в презентации будет только цена.":"Не обрано жодного варіанту — у презентації буде лише ціна.", "Планировки квартир с сайта застройщика":"Планування квартир із сайту забудовника", "Ссылка на страницу с планировками":"Посилання на сторінку з плануваннями", "Загрузить планировки квартир":"Завантажити планування квартир", "домов":"будинків", "квартир на этаже":"квартир на поверсі", "В презентации":"У презентації", "Презентация клиенту":"Презентація клієнту", "Для какого клиента презентация?":"Для якого клієнта презентація?", "Имя или телефон клиента":"Ім'я або телефон клієнта",
   "Презентация сохранится в карточке клиента. Название ЖК клиент не увидит.":"Презентація збережеться в картці клієнта. Назву ЖК клієнт не побачить."});
 Object.assign(uiCalendar.en, {"Срок рассрочки":"Installment term", "До сдачи дома":"Until completion", "Вариант рассрочки":"Installment option"});
+Object.assign(uiCalendar.uk, {"Кадор":"Кадор", "Без ремонта":"Без ремонту", "с ремонтом":"з ремонтом", "без цены":"без ціни", "бронь":"бронь", "Другие дома":"Інші будинки", "Файла в чате ещё нет":"Файлу в чаті ще немає", "Telegram-чат Кадора":"Telegram-чат Кадора",
+  "Сверяю наличие с Telegram-чатом Кадора…":"Звіряю наявність із Telegram-чатом Кадора…", "Сверка с чатом Кадора":"Звірка з чатом Кадора", "Сверено с Telegram-чатом Кадора":"Звірено з Telegram-чатом Кадора", "наличие обновлено":"наявність оновлено",
+  "Без ремонта · условия рассрочки в файле не указаны, цена при 100% оплате":"Без ремонту · умови розстрочки у файлі не вказані, ціна при 100% оплаті",
+  "Свободных квартир пока нет. Как только в Telegram-чате Кадора появится файл по этому дому, CRM загрузит его сама.":"Вільних квартир поки немає. Щойно в Telegram-чаті Кадора з'явиться файл по цьому будинку, CRM завантажить його сама.",
+  "Клиент хочет с ремонтом — показаны только квартиры с ремонтом.":"Клієнт хоче з ремонтом — показано лише квартири з ремонтом."});
 // ===== Конструктор источника Новобудов (для любого агентства) =====
 // Администратор описывает, как устроен его Google Диск / сайт: инструкция для менеджеров, названия уровней папок,
 // типы файлов по ключевым словам, колонки прайса, свои переменные и формулы. CRM дальше работает по этому описанию.
@@ -11454,6 +11468,8 @@ function NewBuildsHub({currentProfile, role, lang, agencyName=""}){
   const [fPay,setFPay] = useStorage("nb_f_pay","Все");
   const [fFirst,setFFirst] = useStorage("nb_f_first","");
   const [fMonths,setFMonths] = useStorage("nb_f_months","");
+  const [kdOpen,setKdOpen] = useState(false);              // открыта папка «Кадор»
+  const [kdReno,setKdReno] = useStorage("nb_kd_reno","");  // фильтр папки: "" | "reno" | "none"
   const [fReno,setFReno] = useStorage("nb_f_reno",""); // "" | "reno" — ЖК, где есть квартиры с ремонтом от застройщика
   const [params,setParams] = useState(null); // окно «Параметры ссылки»
   const [planFor,setPlanFor] = useState(null); // окно «Рассрочка и наличие»
@@ -11468,6 +11484,9 @@ function NewBuildsHub({currentProfile, role, lang, agencyName=""}){
     if(branch === "building" && (fFirst || fMonths) && !nbPlanVariants(m).some(v => nbVariantFits(v, fFirst, fMonths))) return false;
     if(fReno === "reno" && !(m.renovation || nbHasReno(m))) return false;
     return true; });
+  const kdAll = isApt ? catList.filter(s => s.meta?.kadorr && (isAdmin || s.active)) : [];
+  // сданных домов Кадора больше десяти: без фильтров они собраны в папке, с выбранным районом или ремонтом — видны и в общем списке
+  const shown = list.filter(s => !(s.meta?.kadorr && branch === "done" && fDistrict === "Все" && !fReno && fPay === "Все"));
   // Готовые значения фильтров — из вариантов рассрочки, которые настроил администратор
   const allVariants = branchList.flatMap(s => nbPlanVariants(s.meta));
   const firstOpts = [...new Set(allVariants.map(v => v.first_pct).filter(x => x !== "" && x != null).map(Number))].sort((a, b) => a - b);
@@ -11488,7 +11507,9 @@ function NewBuildsHub({currentProfile, role, lang, agencyName=""}){
     return <div className="screen"><NbConfigEditor title={`${tr(lang,"Настройка ссылки")}: ${editing.title}`} initial={editing.meta?.config || catCfg[editing.category]} sources={sources} lang={lang} onClose={() => setEditing(null)} onSave={saveSrc} onReset={editing.meta?.config ? reset : null}/></div>;
   }
   if(open){ const src = sources.find(x => x.id === open.id) || open;
-    return <div className="screen"><NbBrowser source={src} catCfg={catCfg[src.category]} lang={lang} call={call} isAdmin={isAdmin} prefer={{first:fFirst, term:fMonths, reno:fReno === "reno"}} currentProfile={currentProfile} agencyName={agencyName} onConfigure={() => setEditing(src)} onBack={() => setOpen(null)}/></div>; }
+    return <div className="screen"><NbBrowser source={src} catCfg={catCfg[src.category]} lang={lang} call={call} isAdmin={isAdmin} prefer={{first:fFirst, term:fMonths, reno:fReno === "reno", kdReno:(kdOpen ? kdReno : "") || (fReno === "reno" ? "reno" : "")}} currentProfile={currentProfile} agencyName={agencyName} onConfigure={() => setEditing(src)} onBack={() => setOpen(null)}/></div>; }
+
+  if(kdOpen && kdAll.length) return <NbKadorrFolder list={kdAll} reno={kdReno} setReno={setKdReno} lang={lang} onBack={() => setKdOpen(false)} onOpen={setOpen}/>;
 
   return <div className="screen nbHub">
     <div className="nbTabs">{NB_CATS.map(c => <button key={c.id} className={cn("nbTab", cat === c.id && "on")} onClick={() => { setCat(c.id); setAdding(false); }}>
@@ -11529,7 +11550,9 @@ function NewBuildsHub({currentProfile, role, lang, agencyName=""}){
       {isAdmin && <Button onClick={() => setAdding(true)}>＋ {tr(lang,"Подключить ссылку")}</Button>}
     </div>}
 
-    {list.length > 0 && <div className="nbGrid">{list.map(s => <NbSourceCard key={s.id} s={s} lang={lang} isAdmin={isAdmin} showMeta={isApt} onParams={() => setParams({s, meta:{branch, ...(s.meta || {})}})} onPlan={isApt ? () => setPlanFor(s) : null} onOpen={() => s.kind === "link" && !isAdmin && !s.meta?.sync?.free ? window.open(s.url, "_blank", "noopener") : setOpen(s)} onChanged={load} onConfigure={() => setEditing(s)}/>)}</div>}
+    {!loading && kdAll.length > 0 && !adding && <div className="nbCard" style={{borderColor:"#F5C518"}}><button className="nbCardMain" onClick={() => setKdOpen(true)}><span className="nbCardIcon">📁</span>
+      <section><b>{tr(lang,"Кадор")}</b><small>{kdAll.length} {tr(lang,"домов")} · {kdAll.reduce((n, s) => n + (s.meta?.sync?.free || 0), 0)} {tr(lang,"свободных")} · {tr(lang,"с ремонтом")} {kdAll.reduce((n, s) => n + (s.meta.kadorr.free_reno || 0), 0)}</small></section><i>›</i></button></div>}
+    {shown.length > 0 && <div className="nbGrid">{shown.map(s => <NbSourceCard key={s.id} s={s} lang={lang} isAdmin={isAdmin} showMeta={isApt} onParams={() => setParams({s, meta:{branch, ...(s.meta || {})}})} onPlan={isApt ? () => setPlanFor(s) : null} onOpen={() => s.kind === "link" && !isAdmin && !s.meta?.sync?.free ? window.open(s.url, "_blank", "noopener") : setOpen(s)} onChanged={load} onConfigure={() => setEditing(s)}/>)}</div>}
 
     {isAdmin && !isApt && list.length > 0 && !adding && <Button variant="soft" onClick={() => setAdding(true)}>＋ {tr(lang,"Подключить ещё ссылку")}</Button>}
     {isAdmin && adding && <NbAddSource cat={cat} branch={isApt ? branch : null} districts={districtOpts} lang={lang} call={call} currentProfile={currentProfile} onDone={() => { setAdding(false); load(); }} onCancel={() => setAdding(false)}/>}
@@ -11545,8 +11568,29 @@ function NewBuildsHub({currentProfile, role, lang, agencyName=""}){
   </div>;
 }
 
+// Папка «Кадор»: все дома застройщика вместе — строящиеся, Краснова, Сахарова; фильтр «с ремонтом / без ремонта».
+// Наличие приходит из Telegram-чата (функция nb-kadorr).
+function NbKadorrFolder({list, reno, setReno, lang, onBack, onOpen}){
+  const cnt = s => { const k = s.meta.kadorr; return reno === "reno" ? k.free_reno || 0 : reno === "none" ? k.free_bare || 0 : s.meta?.sync?.free || 0; };
+  const sum = k => list.reduce((n, s) => n + (k === "reno" ? s.meta.kadorr.free_reno || 0 : k === "none" ? s.meta.kadorr.free_bare || 0 : s.meta?.sync?.free || 0), 0);
+  const isB = s => s.meta?.branch === "building", st = s => s.meta.kadorr.street || "";
+  const groups = [["🏗 " + tr(lang,"Строящиеся"), list.filter(isB)], ["Краснова · " + tr(lang,"Хаджибейский"), list.filter(s => !isB(s) && st(s) === "Краснова")], ["Сахарова · " + tr(lang,"Пересыпский"), list.filter(s => !isB(s) && st(s) === "Сахарова")],
+    [tr(lang,"Другие дома"), list.filter(s => !isB(s) && !["Краснова","Сахарова"].includes(st(s)))]]
+    .map(([t, l]) => [t, l.filter(s => !reno || cnt(s) > 0).sort((a, b) => a.meta.kadorr.house - b.meta.kadorr.house)]).filter(([, l]) => l.length);
+  const checked = list.map(s => s.meta?.fresh?.checked).filter(Boolean).sort().pop();
+  return <div className="screen nbHub">
+    <div className="nbBrowserHead"><button className="nbBack" onClick={onBack}>‹ {tr(lang,"Назад")}</button><div className="nbCrumbs"><b>📁 {tr(lang,"Кадор")}</b></div></div>
+    <div className="nbChips">{[["", "Все"], ["reno", "С ремонтом"], ["none", "Без ремонта"]].map(([k, l]) => <button key={k} className={cn(reno === k && "on")} onClick={() => setReno(k)}>{k === "reno" ? "🛠 " : k === "none" ? "🧱 " : ""}{tr(lang,l)} · {sum(k)}</button>)}</div>
+    {checked && <small className="muted">✈ {tr(lang,"Сверено с Telegram-чатом Кадора")} {new Date(checked).toLocaleString("ru-RU", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"})}</small>}
+    {groups.map(([t, l]) => <div key={t} style={{display:"grid", gap:10}}><h4 className="nbLevel">{t}</h4><div className="nbGrid">{l.map(s => { const k = s.meta.kadorr;
+      return <div key={s.id} className={cn("nbCard", !s.active && "off")}><button className="nbCardMain" onClick={() => onOpen(s)}><span className="nbCardIcon">🏢</span>
+        <section><b>{s.title}</b><small>{s.meta?.sync ? `${cnt(s)} ${tr(lang,"свободных")}${k.reserved ? ` · ${tr(lang,"бронь")} ${k.reserved}` : ""}${k.noprice ? ` · ${tr(lang,"без цены")} ${k.noprice}` : ""}` : tr(lang,"Файла в чате ещё нет")}</small>
+          {s.meta?.sync && !isB(s) && <small>🛠 {k.free_reno || 0} · 🧱 {k.free_bare || 0}</small>}</section><i>›</i></button></div>; })}</div></div>)}
+    {!groups.length && <p className="muted">{tr(lang,"По этим фильтрам ссылок нет.")}</p>}
+  </div>;
+}
 function NbSourceCard({s, lang, isAdmin, onOpen, onChanged, onConfigure, showMeta=false, onParams, onPlan}){
-  const k = NB_KINDS[s.kind] || NB_KINDS.link;
+  const k = s.meta?.kadorr ? {label:"Telegram-чат Кадора", icon:"✈"} : NB_KINDS[s.kind] || NB_KINDS.link;
   const update = async (patch) => { const {error} = await supabase.from("nb_sources").update(patch).eq("id", s.id); if(error) alert(error.message); else onChanged(); };
   const rename = () => { const t = window.prompt(tr(lang,"Название, которое видят менеджеры"), s.title); if(t && t.trim() && t.trim() !== s.title) update({title:t.trim()}); };
   const remove = async () => { if(!window.confirm(tr(lang,"Отключить ссылку? Материалы в Google Drive / Telegram не удаляются."))) return; const {error} = await supabase.from("nb_sources").delete().eq("id", s.id); if(error) alert(error.message); else onChanged(); };
@@ -11675,7 +11719,7 @@ function NbBrowser({source, catCfg, lang, call, onBack, isAdmin, onConfigure, pr
     </div>)}</div>}
 
     {data?.ok && data.type === "link" && <div className="card nbEmpty"><p>{tr(lang,"Внешняя ссылка")}</p><a className="btn" href={data.url} target="_blank" rel="noopener noreferrer">🔗 {tr(lang,"Открыть")}</a></div>}
-    {data?.ok && data.type === "tg_private" && <p className="muted">{tr(lang,"Просмотр закрытых каналов в этом разделе появится позже.")}</p>}
+    {data?.ok && data.type === "tg_private" && !source.meta?.kadorr && <p className="muted">{tr(lang,"Просмотр закрытых каналов в этом разделе появится позже.")}</p>}
 
     {viewer !== null && imgs[viewer] && <div className="fbx" onMouseDown={e => { if(e.target === e.currentTarget) setViewer(null); }}>
       <button className="fbxClose" onClick={() => setViewer(null)}>×</button>
