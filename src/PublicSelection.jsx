@@ -17,6 +17,14 @@ const digits = p => String(p || "").replace(/[^\d+]/g, "");
 const Y = { head: "#F5C518", ink: "#1a1405", row: "#FFF7D1", row2: "#FFFBEA", line: "#EED37A", deep: "#7A5A00" };
 const usd = v => v == null ? "—" : `$${Math.round(Number(v)).toLocaleString("uk-UA")}`;
 const termOf = r => r.until ? `до ${r.until.slice(5, 7)}.${r.until.slice(0, 4)}` : r.months ? `${r.months} міс.` : "—";
+// Перший рік без відсотків, далі залишок під r.rate% річних (64 Перлина). Сервер віддає лише загальні числа рядка,
+// тому другий платіж рахуємо тут; якщо сума не збігається із «Загальною вартістю» — рядок показуємо як звичайний.
+const withGrace = r => {
+  if (r.grace || r.diff || r.half || !r.rate || !(r.months > 12) || !(r.monthly > 0) || !r.total) return r;
+  const k = r.rate / 1200, n = r.months - 12, left = r.monthly * n, m2 = left * k / (1 - Math.pow(1 + k, -n));
+  if (Math.abs(r.first + r.monthly * 12 + m2 * n - r.total) / r.total > .003) return r;
+  return { ...r, grace: 12, monthly2: Math.round(m2), months2: n, interest: Math.round(m2 * n - left) };
+};
 const varName = r => [r.reno ? "З ремонтом" : null, r.pct ? `ПВ ${r.pct}%` : null, r.months || r.until ? termOf(r) : null, r.grace ? `${r.grace} міс. без %` : r.rate ? `${r.rate}% річних` : null].filter(Boolean).join(" · ") || "Розстрочка";
 
 // Альтернатива «50% платежу» (row.half, считает сервер): до здачі — половина щомісячного платежу,
@@ -68,7 +76,7 @@ export function PaymentTable({ p }) {
 
 function PaymentView({ p }) {
   const [mode, setMode] = useState("full");
-  const all = (p?.rows || []).filter(Boolean);
+  const all = (p?.rows || []).filter(Boolean).map(withGrace);
   if (!all.length && p?.full == null) return null;
   const hasHalf = all.some(r => r.half);
   const half = hasHalf && mode === "half";
