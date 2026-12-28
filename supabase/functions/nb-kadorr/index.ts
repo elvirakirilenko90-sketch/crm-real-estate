@@ -8,6 +8,7 @@
 // Форматы:
 //   xlsx «с ремонтом»  — заголовок дома «60 Жемчужина (Сахарова)», колонки по названиям, условия рассрочки внизу листа;
 //   xlsx «без ремонта» — заголовок дома, затем № | м² | $/м² | сумма;
+//   xlsx «64 Жемчужина» — один дом: Этаж | секция | № | (комнаты / тип ремонта) | м² | $/м² | сумма | «квартиры с ремонтом»;
 //   docx «70 Жемчужина» — таблица: этаж | секция | № | тип | м² | цена м² при 100% и при каждом ПВ.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { TelegramClient, Api } from "npm:telegram@2.26.22";
@@ -26,7 +27,7 @@ const errText = (e: any) => String(e?.errorMessage || e?.message || e).slice(0, 
 
 type Kind = "r" | "n" | "d"; // с ремонтом | без ремонта | строящийся (docx)
 type Unit = { house: number; street: string; kind: Kind; seg: string; no: string; section: string; floor: number | null; rooms: number | null; area: number | null; pm2: number | null;
-  total: number | null; type: string; note: string; status: string; byPct?: Record<string, number> };
+  total: number | null; type: string; note: string; status: string; byPct?: Record<string, number>; reno?: boolean };
 type Parsed = { kind: Kind; units: Unit[]; houses: number[]; bad: string[]; terms: any; pcts?: number[] };
 
 // ---------- разбор файлов ----------
@@ -79,6 +80,34 @@ function parseXlsx(buf: Uint8Array, name: string): Parsed {
   return { kind, units, houses: [...houses], bad, terms };
 }
 
+// Прайс одного дома (64 Жемчужина): номер дома — из имени файла или темы, строка квартиры начинается с этажа.
+// Колонка «кол-во комнат» у квартир с ремонтом содержит тип ремонта; «квартиры с ремонтом» — в последней колонке.
+function parseHouseXlsx(buf: Uint8Array, name: string, topic: string): Parsed | null {
+  const house = Number((name.match(/^\s*(\d{1,3})\s*[жп]/i) || topic.match(/^\s*(\d{1,3})\s*(?:жемч|перл)/i) || [])[1]) || 0; if (!house) return null;
+  const wb = XLSX.read(buf, { type: "array", cellStyles: true, sheetRows: 3000 }); const units: Unit[] = [], bad: string[] = [], terms: any = {};
+  for (const sn of wb.SheetNames) { const ws: any = wb.Sheets[sn]; const r = XLSX.utils.decode_range(ws["!ref"] || "A1"); let col: Record<string, number> | null = null;
+    for (let i = r.s.r; i <= r.e.r; i++) { const row: any[] = []; for (let c = 0; c <= Math.min(r.e.c, 25); c++) row.push(ws[XLSX.utils.encode_cell({ r: i, c })] || null);
+      const t = row.map((c) => String(c?.w ?? c?.v ?? "").trim()); const line = t.filter(Boolean).join(" "); if (!line) continue;
+      if (!col) { if (!t.some((x) => /номер/i.test(x)) || !t.some((x) => /метраж|площ/i.test(x))) continue; const m: Record<string, number> = {};
+        t.forEach((x, k) => { if (/номер/i.test(x)) m.no = k; else if (/комнат|кімнат/i.test(x)) m.rooms = k; else if (/метраж|площ/i.test(x)) m.area = k; else if (/за\s*(?:1\s*)?м/i.test(x)) m.pm2 = k; else if (/общ|сумм|загальн/i.test(x)) m.total = k; });
+        if (m.no == null || m.area == null || m.pm2 == null) return null; col = m; continue; }
+      const m = t[col.no].match(UNIT); if (!m) { readTerms(line, terms); if (/\d+\s*-\s*\d+\s*-/.test(t[col.no])) bad.push(t[col.no]); continue; }
+      const area = num(row[col.area]?.v), pm2 = num(row[col.pm2]?.v), tot = col.total == null ? null : num(row[col.total]?.v), type = col.rooms == null ? "" : t[col.rooms];
+      const last = Math.max(...Object.values(col)); const extra = t.slice(last + 1).filter((x) => x && x !== "0").join(" "); const reno = /с\s*ремонт|з\s*ремонт/i.test(extra) || /стандарт|базов|прем|тип/i.test(type);
+      const yellow = /FFFF00$/i.test(String(row[col.no]?.s?.fgColor?.rgb || "")); const rm = type.match(/^(\d)\s*(?:к|$)/i); const rest = extra.replace(/квартир\S*\s+[сз]\s+ремонт\S*/i, "").trim();
+      units.push({ house, street: "", kind: "d", reno, seg: reno ? segOf(type) : "x", no: `${m[1]}-${m[2]}-${m[3]}${m[4] ? ` (${m[4].trim()})` : ""}`, section: m[1], floor: Number(m[2]), rooms: rm ? Number(rm[1]) : null, area: area == null ? null : Math.round(area * 100) / 100, pm2: pm2 || null,
+        total: tot && tot > 0 ? Math.round(tot) : area && pm2 ? Math.round(area * pm2) : null, type: "apartment", status: yellow || BUSY.test(extra) ? "reserved" : area && pm2 ? "free" : "noprice",
+        note: [reno && `Ремонт: ${type || "тип не вказано"}`, m[5].trim(), rest].filter(Boolean).join(" · ") }); } }
+  return units.length ? { kind: "d", units, houses: [house], bad, terms } : null;
+}
+// условия рассрочки из текстовой строки файла
+function readTerms(line: string, terms: any) {
+  if (!/рассрочк|розстрочк|взнос|внесок|остаток|залишок/i.test(line)) return;
+  const mo = line.match(/до\s*(\d{1,3})\s*мес/i); if (mo) terms.months = Number(mo[1]);
+  const pv = line.match(/(?:взнос|внесок)[^\d%]*(\d{1,2})\s*%/i); if (pv) terms[/премиум|преміум/i.test(line) && !/базов|стандарт/i.test(line) ? "prem" : "base"] = Number(pv[1]);
+  const rt = line.match(/(\d{1,2}(?:[.,]\d+)?)\s*%\s*(?:в\s*год|годов|річн|на\s*рік)/i); if (rt && !pv) terms.rate = Number(rt[1].replace(",", "."));
+}
+
 async function parseDocx(buf: Uint8Array, name: string, topic: string): Promise<Parsed> {
   const zip = await JSZip.loadAsync(buf); const xml = await zip.file("word/document.xml")!.async("string");
   const dec = (s: string) => s.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
@@ -115,6 +144,11 @@ function docPlan(units: Unit[], pcts: number[]) {
   const variants = pcts.map((p) => { const k = units.filter((u) => u.pm2 && u.byPct?.[p]).map((u) => u.byPct![p] / u.pm2! - 1).sort((a, b) => a - b); return { first_pct: p, markup_pct: Math.round((k[Math.floor(k.length / 2)] || 0) * 10000) / 100 }; });
   return { variants, default_idx: Math.max(0, variants.length - 1), note: "Ціна м² залежить від першого внеску — береться з прайсу забудовника для кожної квартири. Строк розстрочки в прайсі не вказано." };
 }
+// условия, указанные в самом прайсе дома (64): один ПВ на все квартиры, срок — ступенями до максимального
+function housePlan(t: any) {
+  const steps = [...new Set([...TERMS.filter((m) => m < t.months), t.months])];
+  return { variants: steps.map((m) => ({ first_pct: t.base, months: m, ...(t.rate ? { annual_rate: t.rate } : {}) })), default_idx: steps.length - 1, note: `Розстрочка до ${t.months} міс., перший внесок від ${t.base}%${t.rate ? `, залишок під ${t.rate}% річних` : ""} (з прайсу забудовника).` };
+}
 const RULES = [{ key: "^kd\\|r\\|base\\|", queue: "base" }, { key: "^kd\\|r\\|prem\\|", queue: "prem" }];
 function calcOf(u: Unit, plan: any) {
   if (u.status !== "free" || u.total == null) return null; let vs: any[] = plan?.variants || [];
@@ -139,12 +173,13 @@ async function ensureSource(srcs: any[], house: number, street: string, kind: Ki
   srcs.push(data); return data;
 }
 
-async function storeHouse(src: any, units: Unit[], covered: Set<string>, terms: any, pcts: number[] | null, file: string, trigger: string) {
+async function storeHouse(src: any, units: Unit[], covered: Set<string>, terms: any, pcts: number[] | null, file: string, trigger: string, own: any = null) {
   const now = new Date().toISOString(); const { data: fr } = await db.from("nb_sources").select("meta").eq("id", src.id).single(); const meta: any = fr?.meta || src.meta || {};
   // условия меняем, только если они изменились в файле — правки администратора в калькуляторе не затираются
-  const hasReno = units.some((u) => u.kind === "r"); const sig = hasReno && terms ? JSON.stringify(terms) : pcts?.length ? "pct:" + pcts.join() : null;
-  if (sig && sig !== meta.kadorr?.terms) { const months = meta.plan?.variants?.[0]?.months; meta.plan = hasReno ? renoPlan(terms) : docPlan(units.filter((u) => u.kind === "d"), pcts!);
-    if (!hasReno && months) meta.plan.variants.forEach((v: any) => v.months = months); // срок, который вписал администратор, сохраняем
+  const hasReno = units.some((u) => u.kind === "r"); const sig = hasReno && terms ? JSON.stringify(terms) : own ? "own:" + JSON.stringify(own) : pcts?.length ? "pct:" + pcts.join() : null;
+  if (sig && sig !== meta.kadorr?.terms) { const months = meta.plan?.variants?.[0]?.months, text = meta.plan?.client_text; meta.plan = hasReno ? renoPlan(terms) : own ? housePlan(own) : docPlan(units.filter((u) => u.kind === "d"), pcts!);
+    if (!hasReno && !own && months) meta.plan.variants.forEach((v: any) => v.months = months); // срок, который вписал администратор, сохраняем
+    if (text) meta.plan.client_text = text; // описание для презентации сохраняем
     if (hasReno) meta.queue_rules = RULES; meta.kadorr = { ...meta.kadorr, terms: sig };
     const d = meta.plan.variants[meta.plan.default_idx]; meta.first_pct = d.first_pct; if (d.months) meta.months = d.months; }
   const { data: old } = await db.from("nb_units").select("id,unit_key,unit_no,total_price,status,price_history,condition,first_seen_at").eq("nb_source_id", src.id).limit(5000);
@@ -156,7 +191,7 @@ async function storeHouse(src: any, units: Unit[], covered: Set<string>, terms: 
     if (o && u.total != null && o.total_price != null && Number(o.total_price) !== u.total) { hist = [...hist, { at: now, from: Number(o.total_price), to: u.total }].slice(-20); nChanged++; }
     if (!o && u.status === "free") nNew++; if (o?.status === "free" && u.status !== "free") nSold++;
     const row: any = { agency_id: AGENCY, nb_source_id: src.id, unit_key: key, unit_no: u.no, complex_name: src.title, developer: "KADORR", section: u.section, floor: u.floor, rooms: u.rooms, area: u.area, price_m2: u.pm2, total_price: u.total, currency: "USD",
-      property_type: u.type, note: u.note || null, status: u.status, availability: u.status === "free" ? "available" : u.status === "reserved" ? "reserved" : "unknown", condition: u.kind === "r" ? "reno" : u.kind === "n" ? "none" : null,
+      property_type: u.type, note: u.note || null, status: u.status, availability: u.status === "free" ? "available" : u.status === "reserved" ? "reserved" : "unknown", condition: u.kind === "r" || u.reno ? "reno" : u.kind === "n" || u.reno === false ? "none" : null,
       price_increase_note: u.byPct && Object.keys(u.byPct).length ? Object.entries(u.byPct).map(([p, x]) => `${p}:${x}`).join(";") : null, has_price_increase: u.kind !== "n", calc: c, price_history: hist, first_payment_pct: c?.first_pct ?? null,
       first_payment_amount: c?.first ?? null, installment_months: c?.months ?? null, monthly_payment: c?.monthly ?? null, last_seen_at: now, sold_at: null, sheet_file: file.slice(0, 200), source: "Telegram (Кадор)", district: meta.district || null, updated_at: now };
     if (o) upd.push({ id: o.id, ...row, first_seen_at: o.first_seen_at }); else ins.push({ ...row, first_seen_at: now });
@@ -216,7 +251,7 @@ async function run(trigger: string, opt: { force?: boolean; dry?: boolean }) {
     for (const [topic, list] of groups) { let top: { m: any; p: Parsed } | null = null; const have = new Set<number>();
       for (const m of list) { const name = fileName(m).trim();
         if (top && stem(name) === stem(fileName(top.m)) && top.p.houses.length >= 2) continue;
-        let p: Parsed; try { const buf = new Uint8Array(await client.downloadMedia(m, {}) as Uint8Array); p = /\.docx$/i.test(name) ? await parseDocx(buf, name, topics[topic] || "") : parseXlsx(buf, name); }
+        let p: Parsed; try { const buf = new Uint8Array(await client.downloadMedia(m, {}) as Uint8Array); p = /\.docx$/i.test(name) ? await parseDocx(buf, name, topics[topic] || "") : parseXlsx(buf, name); if (!p.units.length && !/\.docx$/i.test(name)) p = parseHouseXlsx(buf, name, topics[topic] || "") || p; }
         catch (e) { errors.push(`${name}: ${errText(e)}`); continue; }
         if (!p.units.length) { errors.push(`${name}: не нашли квартир`); continue; }
         if (p.bad.length) errors.push(`${name}: не разобраны строки ${p.bad.slice(0, 5).join("; ")}`);
@@ -225,10 +260,10 @@ async function run(trigger: string, opt: { force?: boolean; dry?: boolean }) {
         if (top.m.date - m.date < 86400 || have.size < p.houses.length / 2) { extra.forEach((h) => have.add(h)); used.push({ m, p: { ...p, houses: extra, units: p.units.filter((u) => extra.includes(u.house)) }, name, topic }); }
       } }
     // дом + вид файла → самый свежий файл
-    used.sort((a, b) => b.m.id - a.m.id); const taken = new Set<string>(); const byHouse = new Map<number, { units: Unit[]; files: Set<string>; pcts: number[] | null }>(); let terms: any = null;
-    for (const x of used) { if (!terms && x.p.terms?.months && x.p.terms.base && x.p.terms.rate != null) terms = { months: x.p.terms.months, rate: x.p.terms.rate, base: x.p.terms.base, prem: x.p.terms.prem ?? x.p.terms.base };
+    used.sort((a, b) => b.m.id - a.m.id); const taken = new Set<string>(); const byHouse = new Map<number, { units: Unit[]; files: Set<string>; pcts: number[] | null; own?: any }>(); let terms: any = null;
+    for (const x of used) { if (!terms && x.p.kind === "r" && x.p.terms?.months && x.p.terms.base && x.p.terms.rate != null) terms = { months: x.p.terms.months, rate: x.p.terms.rate, base: x.p.terms.base, prem: x.p.terms.prem ?? x.p.terms.base };
       for (const h of x.p.houses) { const k = `${h}|${x.p.kind}`; if (taken.has(k)) continue; taken.add(k); if (!byHouse.has(h)) byHouse.set(h, { units: [], files: new Set(), pcts: null });
-        const g = byHouse.get(h)!; g.units.push(...x.p.units.filter((u) => u.house === h)); g.files.add(x.name); if (x.p.pcts?.length) g.pcts = x.p.pcts; } }
+        const g = byHouse.get(h)!; g.units.push(...x.p.units.filter((u) => u.house === h)); g.files.add(x.name); if (x.p.pcts?.length) g.pcts = x.p.pcts; if (x.p.kind === "d" && x.p.terms?.months && x.p.terms.base) g.own = x.p.terms; } }
     if (opt.dry) return { ok: true, dry: true, topics, errors, terms, files: used.map((x) => ({ topic: x.topic, id: x.m.id, name: x.name, kind: x.p.kind, houses: x.p.houses.map((h) => { const u = x.p.units.filter((y) => y.house === h); const n = (s: string) => u.filter((y) => y.status === s).length; return `${h}: всего ${u.length}, своб ${n("free")}, бронь ${n("reserved")}, без цены ${n("noprice")}`; }), pcts: x.p.pcts })), sample: used.flatMap((x) => x.p.units.filter((_, i) => i % 23 === 0)) };
     if (!terms) terms = st.terms || null;
     const { data: srcs0 } = await db.from("nb_sources").select("*").eq("agency_id", AGENCY).not("meta->kadorr", "is", null); const srcs = srcs0 || [];
@@ -236,8 +271,8 @@ async function run(trigger: string, opt: { force?: boolean; dry?: boolean }) {
     const covered = new Set<string>(errors.some((e) => !/не разобраны строки/.test(e)) ? [] : used.map((x) => x.p.kind));
     const results: any[] = [];
     for (const h of [64, 70]) await ensureSource(srcs, h, "", "d"); // строящиеся есть в списке всегда, даже пока файла нет
-    for (const [h, g] of byHouse) { const src = await ensureSource(srcs, h, g.units.find((u) => u.street)?.street || "", g.units[0]?.kind || "r"); results.push(await storeHouse(src, g.units, covered, terms, g.pcts, [...g.files].join(", "), trigger)); }
-    if (covered.size) for (const s of srcs) if (!byHouse.has(Number(s.meta?.kadorr?.house)) && s.meta?.sync) results.push(await storeHouse(s, [], covered, null, null, s.meta.sync.file || "", trigger));
+    for (const [h, g] of byHouse) { const src = await ensureSource(srcs, h, g.units.find((u) => u.street)?.street || "", g.units[0]?.kind || "r"); results.push(await storeHouse(src, g.units, covered, terms, g.pcts, [...g.files].join(", "), trigger, g.own || null)); }
+    if (covered.size) for (const s of srcs) if (!byHouse.has(Number(s.meta?.kadorr?.house)) && s.meta?.sync && s.meta?.branch !== "building") results.push(await storeHouse(s, [], covered, null, null, s.meta.sync.file || "", trigger));
     const warn = errors.join(" | ").slice(0, 500) || null;
     await save({ sig, terms, files: used.map((x) => ({ topic: x.topic, id: x.m.id, name: x.name })), warn, error: warn }); await db.rpc("kadorr_touch");
     return { ok: true, changed: true, checked: iso, results, warn };
