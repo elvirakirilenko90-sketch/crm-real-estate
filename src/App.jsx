@@ -3645,7 +3645,21 @@ const nbDistrictKey = x => { const t = String(x || "").toLowerCase().replace(/і
 // поэтому прямое чтение возвращало им пусто и «Смотреть» / «Презентация клиенту» не работали
 const nbMatchSources = async (ids) => { const {data} = await supabase.functions.invoke("nb-sources", {body:{action:"list", category:"apartments"}});
   return (data?.sources || []).filter(s => ids.includes(s.id)); };
+// 29.12.2026: контакт менеджера в просмотре «Так побачить клієнт» — как в готовой презентации:
+// менеджер, закреплённый за клиентом (email), иначе — тот, кто сейчас работает в CRM.
+function usePresManager(email){
+  const [m,setM] = useState(null);
+  useEffect(() => { let on = true; (async () => {
+    const card = u => u && (u.full_name || u.phone) ? {name:u.full_name || "", phone:u.phone || "", position:u.position || "", telegram:u.telegram || "", viber:u.viber || "", whatsapp:u.whatsapp || "", photo:/^https:/.test(u.avatar_url || "") ? u.avatar_url : ""} : null;
+    let r = null;
+    if(email) r = card((await supabase.from("users").select("full_name,phone,position,telegram,viber,whatsapp,avatar_url").eq("email", String(email).trim().toLowerCase()).limit(1)).data?.[0]);
+    if(!r){ const {data} = await supabase.rpc("crm_me"); r = card(Array.isArray(data) ? data[0] : data); }
+    if(on) setM(r);
+  })().catch(() => {}); return () => { on = false; }; }, [email]);
+  return m;
+}
 function NbLeadMatch({lead, leadId, lang="ru", onSend}){
+  const presMgr = usePresManager(lead?.manager_email || "");
   const T = x => tr(lang, x);
   const [terms,setTerms] = useState(null); const [form,setForm] = useState(null); const [rows,setRows] = useState(null);
   const [busy,setBusy] = useState(""); const [open,setOpen] = useState(false); const [picked,setPicked] = useState({});
@@ -3722,7 +3736,7 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
   return <div className="card" style={{padding:12, display:"grid", gap:8, border: hot ? "3px solid #84CC16" : "1.5px solid #F5C518",
     background: hot ? "linear-gradient(180deg, rgba(163,230,53,.16), rgba(163,230,53,0) 160px)" : undefined, animation: hot ? "nbHotPulse 1.6s ease-in-out 4" : undefined, boxShadow: hot ? "0 0 0 4px rgba(132,204,22,.22)" : undefined}}>
     {hot && <style>{"@keyframes nbHotPulse{0%,100%{box-shadow:0 0 0 4px rgba(132,204,22,.22)}50%{box-shadow:0 0 0 10px rgba(132,204,22,.45)}}"}</style>}
-    {look0 && <ClientPreview x={look0} onClose={() => setLook(null)}/>}
+    {look0 && <ClientPreview x={look0} manager={presMgr} onClose={() => setLook(null)}/>}
     {hot ? <button onClick={() => setOpen(!open)} style={{display:"flex", alignItems:"center", gap:10, width:"100%", padding:"12px 14px", borderRadius:14, border:0, background:"#A3E635", color:"#1a2e05", textAlign:"left", cursor:"pointer"}}>
         <span style={{fontSize:26, lineHeight:1}}>🔥</span>
         <span style={{flex:1, minWidth:0, display:"grid", gap:2}}>
@@ -10863,6 +10877,7 @@ function nbRoomsFill(units){
 }
 const NB_AREA_RANGES = [[0,35,"до 35 м²"],[35,45,"35–45 м²"],[45,60,"45–60 м²"],[60,80,"60–80 м²"],[80,100,"80–100 м²"],[100,1e9,"от 100 м²"]];
 function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName, onlyType=null}){
+  const presMgr = usePresManager("");
   const plan = source.meta?.plan || {};
   const variants = nbPanelVariants(source.meta);
   const [units,setUnits] = useState(null);
@@ -11077,7 +11092,7 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
         if(gone.length) alert(tr(lang,"Уже продано / в брони по шахматке — убрано из презентации:") + " " + gone.map(u => u.unit_no).join(", "));
         setPicked(ok); if(!ok.length) return;
         const pm = nbPosMap(all?.length ? all : (units || [])); setComposer({lead:l, items:ok.map(u => nbUnitToItem(u, source, presSel.map(i => variants[i]).filter(Boolean), lang, {full:presFull, pos:pm.get(u.id)}))}); }}/>}
-    {preview && (<ClientPreview x={preview.x} onClose={() => setPreview(null)} actions={<>
+    {preview && (<ClientPreview x={preview.x} manager={presMgr} onClose={() => setPreview(null)} actions={<>
       <button className="btn soft" style={{minHeight:48}} onClick={() => share(preview.row)}>📤 {tr(lang,"Текст клиенту")}</button>
       <button className="btn psGold" style={{minHeight:48}} onClick={() => { const u = preview.row.u; setPicked(p => p.some(x => x.id === u.id) ? p : [...p, u]); setPreview(null); }}>{picked.some(x => x.id === preview.row.u.id) ? "✓ " + tr(lang,"В презентации") : "＋ " + tr(lang,"В презентацию")}</button></>}/>)}
     {composer && <PresentationComposer lead={composer.lead} leadDbId={composer.lead.id} items={composer.items} properties={[]} currentProfile={currentProfile} agencyName={agencyName} lang={lang}

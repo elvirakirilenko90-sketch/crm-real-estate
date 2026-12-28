@@ -216,8 +216,9 @@ function Item({ x, token, onSeen, index, total, onNav, preview = false }) {
 
 // Просмотр объекта «как увидит клиент» — для менеджера в CRM, без создания подборки и без статистики просмотров.
 // x — объект презентации (как в client_selection_items.public_data: photos, payment, flat_plan, layout…).
+// manager — контакты менеджера (имя, телефон…): тот же блок «Зв'язатися з менеджером», что клиент видит в конце по ссылке.
 // Рисуется в Shadow DOM: тема CRM (тёмная и т.п.) не влияет — вид ровно как на странице клиента (те же styles.css + PS_CSS).
-export function ClientPreview({ x, onClose, actions = null }) {
+export function ClientPreview({ x, onClose, actions = null, manager = null }) {
   const [mount, setMount] = useState(null);
   useEffect(() => { const k = e => e.key === "Escape" && onClose?.(); window.addEventListener("keydown", k); const o = document.body.style.overflow; document.body.style.overflow = "hidden";
     const host = document.createElement("div"); host.style.cssText = "position:fixed;inset:0;z-index:1000"; document.body.appendChild(host);
@@ -234,6 +235,7 @@ export function ClientPreview({ x, onClose, actions = null }) {
     </div>
     <main className="psWrap" style={{ paddingTop: 16, paddingBottom: 40 }}>
       <Item x={x} index={0} total={1} preview onNav={() => {}} onSeen={() => {}} />
+      {manager && <ManagerContact m={manager} />}
       {actions && <div style={{ display: "grid", gap: 8, marginTop: 14 }}>{actions}</div>}
     </main>
   </div>, mount);
