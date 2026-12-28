@@ -17,7 +17,7 @@ const digits = p => String(p || "").replace(/[^\d+]/g, "");
 const Y = { head: "#F5C518", ink: "#1a1405", row: "#FFF7D1", row2: "#FFFBEA", line: "#EED37A", deep: "#7A5A00" };
 const usd = v => v == null ? "—" : `$${Math.round(Number(v)).toLocaleString("uk-UA")}`;
 const termOf = r => r.until ? `до ${r.until.slice(5, 7)}.${r.until.slice(0, 4)}` : r.months ? `${r.months} міс.` : "—";
-const varName = r => [r.reno ? "З ремонтом" : null, r.pct ? `ПВ ${r.pct}%` : null, r.months || r.until ? termOf(r) : null, r.rate ? `${r.rate}% річних` : null].filter(Boolean).join(" · ") || "Розстрочка";
+const varName = r => [r.reno ? "З ремонтом" : null, r.pct ? `ПВ ${r.pct}%` : null, r.months || r.until ? termOf(r) : null, r.grace ? `${r.grace} міс. без %` : r.rate ? `${r.rate}% річних` : null].filter(Boolean).join(" · ") || "Розстрочка";
 
 // Альтернатива «50% платежу» (row.half, считает сервер): до здачі — половина щомісячного платежу,
 // решта тіла — після здачі за after_months міс. під after_rate% річних на залишок, що зменшується (ануїтет).
@@ -80,9 +80,10 @@ function PaymentView({ p }) {
   const params = half ? halfParams(big, small) : [
     ["Перший внесок", r => <><span style={big}>{usd(r.first)}</span>{r.pct ? <span style={small}>{r.reno ? `${r.pct}% квартири + ремонт ${usd(r.reno)}` : `${r.pct}% від вартості`}</span> : null}
       {r.disc ? <span style={{ ...small, color: "#0F7B3F" }}>знижка {r.disc_pct ? `${r.disc_pct}% ` : ""}−{usd(r.disc)}</span> : null}</>],
-    ["Щомісячний платіж", r => r.monthly != null ? <><span style={big}>{usd(r.monthly)}{r.diff ? ` → ${usd(r.monthly_last)}` : ""}</span><span style={small}>× {r.months} міс.{r.diff ? " · платіж зменшується" : ""}</span></> : <span style={big}>—</span>],
+    ["Щомісячний платіж", r => r.monthly != null && r.grace ? <><span style={big}>{usd(r.monthly)}</span><span style={small}>× {r.grace} міс. · без відсотків</span>
+      <span style={{ ...big, display: "block", marginTop: 6 }}>{usd(r.monthly2)}</span><span style={small}>× {r.months2} міс. · далі, {r.rate}% річних</span></> : r.monthly != null ? <><span style={big}>{usd(r.monthly)}{r.diff ? ` → ${usd(r.monthly_last)}` : ""}</span><span style={small}>× {r.months} міс.{r.diff ? " · платіж зменшується" : ""}</span></> : <span style={big}>—</span>],
     ["Термін розстрочки", r => <span style={{ ...big, fontSize: Math.min(big.fontSize, 18), whiteSpace: "normal" }}>{termOf(r)}</span>],
-    ["Загальна вартість", r => <><span style={big}>{usd(r.total)}</span>{r.diff ? <span style={small}>у т.ч. відсотки {usd(r.interest)}</span> : r.reno ? <span style={small}>у т.ч. ремонт {usd(r.reno)}</span> : null}</>],
+    ["Загальна вартість", r => <><span style={big}>{usd(r.total)}</span>{r.diff || r.grace ? <span style={small}>у т.ч. відсотки {usd(r.interest)}</span> : r.reno ? <span style={small}>у т.ч. ремонт {usd(r.reno)}</span> : null}</>],
   ];
   return <section className="payBox" style={{ margin: "4px 0 16px" }}>
     <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "0 0 10px" }}>

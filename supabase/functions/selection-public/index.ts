@@ -59,6 +59,8 @@ function payOf(p: any, nested = false): any {
     const h = halfOf(r?.half); if (h) row.half = h;
     // % на остаток, платёж уменьшается (plan.scheme = "diff") — для полного графика платежей
     if (r?.diff === true && n0(r?.rest) != null) Object.assign(row, { diff: true, monthly_last: n0(r?.monthly_last), interest: n0(r?.interest), rest: n0(r?.rest) });
+    // первые N месяцев без процентов, затем остаток под % годовых (variant.grace_months, Кадор)
+    if (n0(r?.grace) && n0(r?.monthly2) != null) Object.assign(row, { grace: n0(r.grace), monthly2: n0(r.monthly2), months2: n0(r?.months2), interest: n0(r?.interest) });
     return row;
   });
   const out: Record<string, unknown> = { full: n0(p.full), full_disc: n0(p.full_disc), rows };
