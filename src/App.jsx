@@ -4,7 +4,7 @@ import ListingCard from "./ListingCard.jsx";
 import { createPortal } from "react-dom";
 import { supabase, SUPABASE_URL, SUPABASE_KEY } from "./supabaseClient";
 import { processUnitPlans } from "./nbUnitPlans.js";
-import { ClientPreview } from "./PublicSelection.jsx";
+import { ClientPreview, withGrace } from "./PublicSelection.jsx";
 import AssistantPage from "./Assistant.jsx";
 const stages = ["Новый Лид","Первый контакт","В работе","Назначена встреча","Проведена встреча","Думает","Задаток","Сделка","Отказ","Отложили"];
 // Этапы, сохранённые раньше на украинском/английском, показываем в общих колонках воронки
@@ -429,7 +429,7 @@ Object.assign(uiCalendar.uk, {"мес":"міс", "ПВ":"ПВ", "ПВ мин.":"
   "В карточке нет условий оплаты — укажите первый взнос, платёж в месяц или бюджет":"У картці немає умов оплати — вкажіть перший внесок, платіж на місяць або бюджет",
   "Первый взнос, $":"Перший внесок, $", "Платёж в месяц до, $":"Платіж на місяць до, $", "Подобрать по этим условиям":"Підібрати за цими умовами",
   "Подходящих квартир в наличии нет. Попробуйте изменить взнос, платёж или район.":"Відповідних квартир у наявності немає. Спробуйте змінити внесок, платіж або район.",
-  "секц.":"секц.", "в рассрочку":"у розстрочку", "Готовим презентацию…":"Готуємо презентацію…", "Выбранные квартиры уже проданы — обновите подбор":"Обрані квартири вже продані — оновіть підбір",
+  "секц.":"секц.", "в рассрочку":"у розстрочку", "Готовим презентацию…":"Готуємо презентацію…", "Уже продано / в брони — убрано из подборки:":"Вже продано / в броні — прибрано з підбірки:", "Не удалось сверить наличие с застройщиком прямо сейчас:":"Не вдалося звірити наявність із забудовником прямо зараз:", "Взять последние данные из CRM?":"Взяти останні дані з CRM?", "Сверка с Telegram-чатом":"Звірка з Telegram-чатом", "Сверено с Telegram-чатом":"Звірено з Telegram-чатом", "Затем":"Потім", "затем":"потім", "Выбранные квартиры уже проданы — обновите подбор":"Обрані квартири вже продані — оновіть підбір",
   "Клиент увидит район, фото, планировку и расчёт рассрочки — без названия ЖК. В историю клиента запишется, какие квартиры каких ЖК предложены.":"Клієнт побачить район, фото, планування і розрахунок розстрочки — без назви ЖК. В історію клієнта запишеться, які квартири яких ЖК запропоновано.",
   "Новостройки в подборке":"Новобудови в підбірці", "с ремонтом":"з ремонтом", "Предложить варианты без ремонта":"Запропонувати варіанти без ремонту",
   "Клиент хочет с ремонтом — показаны только ЖК с ремонтом (Одеські Традиції).":"Клієнт хоче з ремонтом — показано лише ЖК з ремонтом (Одеські Традиції).", "бюджет":"бюджет", "рассрочка":"розстрочка", "Хаджибейский":"Хаджибейський", "Пересыпский":"Пересипський", "Приморский":"Приморський", "Киевский":"Київський", "в других секциях — меньше":"в інших секціях — менше", "только 100% оплата":"лише 100% оплата"});
@@ -3681,7 +3681,14 @@ function NbLeadMatch({lead, leadId, lang="ru", onSend}){
     if(!pickedIds.length) return; setBusy("send");
     try {
       const sids = [...new Set((rows || []).filter(r => picked[r.unit_id]).map(r => r.source_id))];
-      const [{data:srcs}, {data:units}] = await Promise.all([nbMatchSources(sids).then(data => ({data})), supabase.from("nb_units").select("*").in("nb_source_id", sids)]);
+      // перед подборкой код сам сверяет наличие и цены у застройщика (Кадор — Telegram-чат, остальные — шахматка)
+      const chk = await Promise.all(sids.map(id => nbFreshNow({id, meta:media.src[id]?.meta})));
+      const [{data:srcs}, {data:units0}, {data:mine0}] = await Promise.all([nbMatchSources(sids).then(data => ({data})), supabase.from("nb_units").select("*").in("nb_source_id", sids), supabase.from("nb_units").select("*").in("id", pickedIds)]);
+      const units = [...new Map([...(units0 || []), ...(mine0 || [])].map(u => [u.id, u])).values()];
+      const gone = (mine0 || []).filter(u => u.status && u.status !== "free");
+      if(gone.length) alert(`${T("Уже продано / в брони — убрано из подборки:")} ${gone.map(u => u.unit_no).join(", ")}`);
+      const bad = sids.filter((id, i) => media.src[id]?.meta?.kadorr && chk[i]?.error).map(id => media.src[id].title);
+      if(bad.length && !confirm(`${T("Не удалось сверить наличие с застройщиком прямо сейчас:")} ${bad.join(", ")}. ${T("Взять последние данные из CRM?")}`)) return;
       const items = [];
       for(const sid of sids){
         const src = (srcs || []).find(x => x.id === sid); if(!src) continue;
@@ -5473,7 +5480,7 @@ function presPaymentTable(ctx,{payment,lang,x,y,w,half=false,tag=null}){
   const L=(ru,uk)=>lang==="uk"?uk:ru, usd=v=>v==null?"—":"$"+Math.round(Number(v)).toLocaleString("ru-RU").replace(/,/g," ");
   const term=r=>r.until?`${L("до","до")} ${String(r.until).slice(5,7)}.${String(r.until).slice(0,4)}`:r.months?`${r.months} ${L("мес.","міс.")}`:"—";
   const vname=r=>[r.reno?L("С ремонтом","З ремонтом"):null,r.pct?`${L("ПВ","ПВ")} ${r.pct}%`:null,(r.months||r.until)?term(r):null,r.grace?L(`${r.grace} мес. без %`,`${r.grace} міс. без %`):r.rate?`${r.rate}% ${L("годовых","річних")}`:null].filter(Boolean).join(" · ")||L("Рассрочка","Розстрочка");
-  const rows=(payment?.rows||[]).filter(r=>!half||r?.half).slice(0,6);
+  const rows=(payment?.rows||[]).filter(r=>!half||r?.half).slice(0,6).map(r=>r?withGrace(r):r);
   ctx.fillStyle=PRES_Y.head;presRound(ctx,x,y,58,58,16);ctx.fill();ctx.fillStyle=PRES_Y.ink;ctx.font=`800 30px ${PRES_SANS}`;ctx.textAlign="center";ctx.fillText("$",x+29,y+40);ctx.textAlign="left";
   ctx.fillStyle="#141414";ctx.font=`700 36px ${PRES_SERIF}`;ctx.fillText((half?L("50% платежа до сдачи","50% платежу до здачі"):rows.length>1?L("Варианты оплаты","Варіанти оплати"):rows.length?L("Условия оплаты","Умови оплати"):L("Оплата","Оплата"))+(tag?` — ${tag}`:""),x+78,y+42);
   y+=86;
@@ -10376,6 +10383,11 @@ function nbCalcUnit(u, plan, v, pct, months){
   return {...std, price:out.цена_итого ?? std.price, first:out.первый_взнос ?? std.first, rest:(out.цена_итого ?? std.price) - (out.первый_взнос ?? std.first),
     monthly:m > 0 ? (out.в_месяц ?? std.monthly) : null, full:out.цена_100 ?? std.full, disc:0, custom:true};
 }
+// Актуальное наличие ЖК прямо сейчас — всё делает код на сервере: Кадор (meta.kadorr) — свежий файл из Telegram-чата (nb-kadorr),
+// остальные ЖК — шахматка на Диске (nb-fresh). Вызывается при открытии ЖК и всегда перед созданием подборки клиенту, для новых ЖК — тоже.
+const nbFreshNow = async (source) => { try{
+  const {data, error} = await Promise.race([supabase.functions.invoke(source?.meta?.kadorr ? "nb-kadorr" : "nb-fresh", {body:{source_id:source.id}}), new Promise(ok => setTimeout(() => ok({error:{message:"timeout"}}), 45000))]);
+  return data || {error:error?.message || "нет ответа"}; }catch(e){ return {error:String(e?.message || e)}; } };
 // Условия «первый год без процентов» для срока m (Кадор без ремонта)
 const nbGraceOf = (meta, m) => { const v = nbPlanVariants(meta).find(x => Number(x.grace_months) > 0 && Number(x.annual_rate) > 0 && Number(x.months) === Number(m)); return v && Number(m) > Number(v.grace_months) ? {grace:Number(v.grace_months), rate:Number(v.annual_rate)} : null; };
 // Взнос клиента больше минимального. У 64 Перлины цена зависит от ПВ — берём ступень прайса, до которой взнос дотягивает
@@ -10906,12 +10918,12 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
   const UNIT_COLS = "id,unit_key,unit_no,section,floor,rooms,area,price_m2,total_price,property_type,note,first_seen_at,price_history,last_seen_at";
   const loadUnits = () => supabase.from("nb_units").select(UNIT_COLS).eq("nb_source_id", source.id).eq("status", "free").limit(2000).then(({data}) => nbRoomsFill(data || []));
   // Актуальное наличие: сервер сверяет шахматку на Диске (не чаще раза в 10 минут, без изменений — только отпечаток файла)
-  const syncFresh = async () => { try{ const {data} = await supabase.functions.invoke("nb-fresh", {body:{source_id:source.id}}); return data || {}; }catch{ return {}; } };
+  const syncFresh = () => nbFreshNow(source);
   useEffect(() => { let alive = true;
     loadUnits().then(list => { if(!alive) return; setUnits(list);
       // ЖК только с офисами/коммерцией (БЦ) — сразу показываем всё, а не «Квартиры» (там было бы пусто)
       if(!onlyType && list.length && !list.some(u => (u.property_type || "apartment") === "apartment")) setF(x => ({...x, type:""})); });
-    syncFresh().then(async r => { if(!alive) return; setFresh({changed:!!r.changed});
+    syncFresh().then(async r => { if(!alive) return; setFresh({changed:!!r.changed, checked:r.checked || null, error:r.error || null});
       if(r.changed){ const list = await loadUnits(); if(alive) setUnits(list); } });
     return () => { alive = false; }; }, [source.id]);
   if(units == null || !units.length) return null;
@@ -10964,7 +10976,8 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
   };
   return <div className="card nbCalc" style={{border:"1.5px solid #F5C518", marginBottom:12}}>
     <button className="nbHelpHead" onClick={() => setOpen(!open)}>🏠 <b>{tr(lang,"Наличие и рассрочка")}</b> · {units.filter(u => (u.property_type || "apartment") === (onlyType || "apartment")).length || units.length} {tr(lang,"свободных")}{updated ? ` · ${tr(lang,"обновлено")} ${updated}` : ""} <i>{open ? "▴" : "▾"}</i></button>
-    {fresh?.changed && <small className="muted" style={{display:"block", margin:"4px 2px"}}>🔄 {tr(lang,"Наличие и площади обновлены по шахматке с Диска")}</small>}
+    {source.meta?.kadorr ? fresh && <small className={fresh.error ? "feedSrcErr" : "muted"} style={{display:"block", margin:"4px 2px"}}>{fresh.error ? `⚠ ${tr(lang,"Сверка с Telegram-чатом")}: ${fresh.error}` : `✓ ${tr(lang,"Сверено с Telegram-чатом")}${fresh.checked ? ` ${new Date(fresh.checked).toLocaleString("ru-RU", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"})}` : ""}`}</small>
+      : fresh?.changed && <small className="muted" style={{display:"block", margin:"4px 2px"}}>🔄 {tr(lang,"Наличие и площади обновлены по шахматке с Диска")}</small>}
     {planJob && <small className={planJob.error ? "feedSrcErr" : "muted"} style={{display:"block", margin:"4px 2px"}}>🗂 {planJob.error ? `${tr(lang,"Планировки с Диска")}: ${planJob.error}`
       : planJob.total != null && planJob.done == null ? `${tr(lang,"Обновляю планировки квартир с Диска")}: ${planJob.i + 1} / ${planJob.total}`
       : `${tr(lang,"Планировки квартир с Диска обновлены")}: ${planJob.done}${planJob.failed?.length ? ` · ${tr(lang,"не получилось")}: ${planJob.failed.map(f => f.name).join(", ")}` : ""}`}</small>}
@@ -11049,6 +11062,7 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
       onPick={async (l) => { setPickClient(false);
         // перед презентацией ещё раз сверяемся с шахматкой: площадь и цена — только из неё, проданные не показываем
         const r = await syncFresh();
+        if(source.meta?.kadorr && r.error && !confirm(`${tr(lang,"Не удалось сверить наличие с застройщиком прямо сейчас:")} ${r.error}. ${tr(lang,"Взять последние данные из CRM?")}`)) return;
         // номер квартиры на этаже считаем по всем квартирам секции, включая проданные
         const {data:all} = await supabase.from("nb_units").select(UNIT_COLS + ",status").eq("nb_source_id", source.id).limit(5000);
         const byId = new Map((all || []).map(x => [x.id, x]));

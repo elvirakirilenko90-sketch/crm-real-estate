@@ -19,7 +19,7 @@ const usd = v => v == null ? "—" : `$${Math.round(Number(v)).toLocaleString("u
 const termOf = r => r.until ? `до ${r.until.slice(5, 7)}.${r.until.slice(0, 4)}` : r.months ? `${r.months} міс.` : "—";
 // Перший рік без відсотків, далі залишок під r.rate% річних (64 Перлина). Сервер віддає лише загальні числа рядка,
 // тому другий платіж рахуємо тут; якщо сума не збігається із «Загальною вартістю» — рядок показуємо як звичайний.
-const withGrace = r => {
+export const withGrace = r => {
   if (r.grace || r.diff || r.half || !r.rate || !(r.months > 12) || !(r.monthly > 0) || !r.total) return r;
   const k = r.rate / 1200, n = r.months - 12, left = r.monthly * n, m2 = left * k / (1 - Math.pow(1 + k, -n));
   if (Math.abs(r.first + r.monthly * 12 + m2 * n - r.total) / r.total > .003) return r;
