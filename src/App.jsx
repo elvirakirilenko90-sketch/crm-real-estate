@@ -4,7 +4,7 @@ import ListingCard from "./ListingCard.jsx";
 import { createPortal } from "react-dom";
 import { supabase, SUPABASE_URL, SUPABASE_KEY } from "./supabaseClient";
 import { processUnitPlans } from "./nbUnitPlans.js";
-import { ClientPreview, withGrace } from "./PublicSelection.jsx";
+import { ClientPreview, withGrace, rateInterest } from "./PublicSelection.jsx";
 import AssistantPage from "./Assistant.jsx";
 const stages = ["Новый Лид","Первый контакт","В работе","Назначена встреча","Проведена встреча","Думает","Задаток","Сделка","Отказ","Отложили"];
 // Этапы, сохранённые раньше на украинском/английском, показываем в общих колонках воронки
@@ -2542,13 +2542,15 @@ async function amBuildSelectionPdf({selection, items, currentProfile, agencyName
   await presCoverPage(pages,{pal:pp, brand, agencyName, headline:selection.title, dateLine:`${txt.date}: ${formatPresentationDate(lang)}`, preparedLabel:txt.prepared,
     client:selection.show_client_name ? (selection.client_display_name || "") : "", subtitle:`${items.length} ${lang==="uk"?"об'єктів":"объектов"}`, hero:(items[0]?.public_data?.photos||[])[0]||""});
   for(let i=0;i<items.length;i++){
-    const d = items[i].public_data || {};
+    const d = items[i].public_data || {}, rn = presRenoOf(d);
     const L = (ru, uk) => lang==="uk" ? uk : ru;
     await presObjectPage(pages,{pal:pp, agencyName, lang, index:i, total:items.length, label:txt.property, title:pubClean(d.title) || `${txt.property} ${i+1}`,
       photo:(d.photos||[])[0]||"", price:amMoney(d.price, d.currency), priceLabel:txt.price,
       specs:[[txt.area, d.area?`${d.area} м²`:"—"],[L("Комнаты","Кімнати"), d.rooms||"—"],[txt.floor, d.floor?`${d.floor}${d.total_floors?` / ${d.total_floors}`:""}`:"—"],[txt.district, [d.city,d.district].filter(Boolean).join(", ")||"—"],...(d.complex_name ? [[L("ЖК","ЖК"), d.complex_name]] : []),[txt.type, d.property_type||"—"],[L("Состояние","Стан"), d.condition||"—"],[L("Сделка","Угода"), d.deal_type||"—"]],
-      aboutTitle:txt.about, about:[pubClean(items[i].manager_comment), pubClean(d.description)].filter(Boolean).join("\n\n").slice(0,900), hint:pubClean(d.address)||"",
+      aboutTitle:txt.about, about:[pubClean(items[i].manager_comment), pubClean(rn ? rn.rest : d.description)].filter(Boolean).join("\n\n").slice(0,900), hint:pubClean(d.address)||"",
       noPhotoText:L("Фото уточняйте у менеджера","Фото уточнюйте в менеджера")});
+    // ремонт от застройщика (Кадор): тип, фото и наполнение — отдельной страницей
+    if(rn) await presRenoPage(pages,{pal:pp, agencyName, lang, index:i, total:items.length, label:txt.property, title:`${L("Квартира с ремонтом","Квартира з ремонтом")} «${rn.name}»`, reno:rn});
     // новостройки: планировка квартиры + таблица оплаты (только выбранные менеджером варианты)
     if(d.payment || d.flat_plan) await presNbPage(pages,{pal:pp, agencyName, lang, index:i, total:items.length, label:txt.property,
       title:`${pubClean(d.title) || txt.property} — ${d.payment ? L("планировка и оплата","планування та оплата") : L("планировка","планування")}`, payment:d.payment || null, flatPlan:d.flat_plan || null, layout:d.layout || null, renoTag:!!d.payment?.reno, premise:nbIsPremise(d.property_type)});
@@ -5434,6 +5436,28 @@ async function presCoverPage(pages,{pal,brand,agencyName,headline,dateLine,prepa
   if(subtitle){ctx.fillStyle=pal.coverMuted;ctx.font=`600 26px ${PRES_SANS}`;presText(ctx,subtitle,PRES_M,Math.min(y+20,PRES_H-150),PRES_IN,36,2);}
   presPush(pages,c,.92);
 }
+// Наполнение ремонта (Кадор): в описании — последний блок «Квартира з ремонтом «Стандарт»», фото — файлы reno-*.jpg
+function presRenoOf(d){
+  const t=String(d?.description||""), m=t.match(/(?:^|\n\n)Квартира (?:з|с) ремонтом «([^»]+)»\n([\s\S]+)$/); if(!m) return null;
+  return {name:m[1], text:m[2].trim(), rest:t.slice(0,m.index).trim(), photos:(d.photos||[]).filter(u=>/\/reno-[a-z]+-\d/.test(String(u))).slice(0,2)};
+}
+async function presRenoPage(pages,{pal,agencyName,lang,index,total,label,title,reno,drawImage=drawRemoteImage}){
+  await presEnsureFonts();
+  const {c,ctx}=presCanvas(pal.paper);
+  presChrome(ctx,pal,{agencyName,label:total>1?`${label} ${String(index+1).padStart(2,"0")} / ${String(total).padStart(2,"0")}`:label,lang});
+  ctx.fillStyle=pal.ink;presFit(ctx,title,700,PRES_SERIF,40,28,PRES_IN,2);const ts=parseInt(ctx.font)||36;
+  let y=presText(ctx,title,PRES_M,168,PRES_IN,Math.round(ts*1.2),2)+18;
+  if(reno.photos.length){const gap=18,w=(PRES_IN-gap*(reno.photos.length-1))/reno.photos.length,h=Math.round(w*(reno.photos.length>1?.62:.5));
+    for(let i=0;i<reno.photos.length;i++) await presPhoto(ctx,drawImage,reno.photos[i],PRES_M+i*(w+gap),y,w,h,24,pal,"");
+    y+=h+54;}
+  // весь текст должен войти на страницу: уменьшаем шрифт, а не обрезаем
+  const paras=reno.text.split("\n"), bottom=PRES_H-140; let size=28;
+  const need=()=>paras.reduce((n,p)=>n+(p.trim()?canvasTextLines(ctx,p,PRES_IN).length*size*1.5:size*.7),0);
+  for(;size>18;size--){ctx.font=`400 ${size}px ${PRES_SANS}`;if(y+need()<=bottom)break;}
+  ctx.fillStyle=pal.ink;ctx.font=`400 ${size}px ${PRES_SANS}`;
+  for(const p of paras) y=p.trim()?presText(ctx,p,PRES_M,y,PRES_IN,size*1.5):y+size*.7;
+  presPush(pages,c,.93);
+}
 // Страница объекта: номер, заголовок, главное фото, цена плашкой, характеристики сеткой, начало описания
 async function presObjectPage(pages,{pal,agencyName,lang,index,total,label,title,photo,price,priceLabel,specs,aboutTitle,about,hint,drawImage=drawRemoteImage,noPhotoText}){
   await presEnsureFonts();
@@ -5501,7 +5525,7 @@ function presPaymentTable(ctx,{payment,lang,x,y,w,half=false,tag=null}){
   if(rows.length){
     ctx.save();ctx.shadowColor="rgba(212,160,23,.28)";ctx.shadowBlur=30;ctx.shadowOffsetY=10;ctx.fillStyle=PRES_Y.row;
     if(rows.length<=3){
-      const params=[[L("Первый взнос","Перший внесок"),r=>[usd(r.first),[r.pct?(r.reno?`${r.pct}% ${L("квартиры","квартири")} + ${L("ремонт","ремонт")} ${usd(r.reno)}`:`${r.pct}% ${L("от стоимости","від вартості")}`):"",r.disc?`${L("скидка","знижка")} ${r.disc_pct||""}% −${usd(r.disc)}`:""].filter(Boolean).join(" · ")]],[L("Платёж в месяц","Щомісячний платіж"),r=>r.monthly!=null?(r.grace?[`${usd(r.monthly)} → ${usd(r.monthly2)}`,L(`× ${r.grace} мес. без % → × ${r.months2} мес., ${r.rate}%`,`× ${r.grace} міс. без % → × ${r.months2} міс., ${r.rate}%`)]:r.diff?[`${usd(r.monthly)} → ${usd(r.monthly_last)}`,`× ${r.months} ${L("мес.","міс.")} · ${L("платёж уменьшается","платіж зменшується")}`]:[usd(r.monthly),`× ${r.months} ${L("мес.","міс.")}`]):["—",""]],[L("Срок рассрочки","Термін розстрочки"),r=>[term(r),""]],[L("Общая стоимость","Загальна вартість"),r=>[usd(r.total),r.diff||r.grace?`${L("в т.ч. проценты","у т.ч. відсотки")} ${usd(r.interest)}`:r.reno?`${L("в т.ч. ремонт","у т.ч. ремонт")} ${usd(r.reno)}`:""]]];
+      const params=[[L("Первый взнос","Перший внесок"),r=>[usd(r.first),[r.pct?(r.reno?`${r.pct}% ${L("квартиры","квартири")} + ${L("ремонт","ремонт")} ${usd(r.reno)}`:`${r.pct}% ${L("от стоимости","від вартості")}`):"",r.disc?`${L("скидка","знижка")} ${r.disc_pct||""}% −${usd(r.disc)}`:""].filter(Boolean).join(" · ")]],[L("Платёж в месяц","Щомісячний платіж"),r=>r.monthly!=null?(r.grace?[`${usd(r.monthly)} → ${usd(r.monthly2)}`,L(`× ${r.grace} мес. без % → × ${r.months2} мес., ${r.rate}%`,`× ${r.grace} міс. без % → × ${r.months2} міс., ${r.rate}%`)]:r.diff?[`${usd(r.monthly)} → ${usd(r.monthly_last)}`,`× ${r.months} ${L("мес.","міс.")} · ${L("платёж уменьшается","платіж зменшується")}`]:[usd(r.monthly),`× ${r.months} ${L("мес.","міс.")}${rateInterest(r)!=null?` · ${r.rate}% ${L("годовых","річних")}`:""}`]):["—",""]],[L("Срок рассрочки","Термін розстрочки"),r=>[term(r),""]],[L("Общая стоимость","Загальна вартість"),r=>[usd(r.total),r.diff||r.grace?`${L("в т.ч. проценты","у т.ч. відсотки")} ${usd(r.interest)}`:r.reno?`${L("в т.ч. ремонт","у т.ч. ремонт")} ${usd(r.reno)}`:rateInterest(r)!=null?`${L("в т.ч. проценты","у т.ч. відсотки")} ${usd(rateInterest(r))}`:""]]];
       if(half) params.splice(1,3,[L("До сдачи дома","До здачі будинку"),r=>[usd(r.half.monthly),`× ${r.half.months} ${L("мес.","міс.")} · 50% ${L("платежа","платежу")}`]],[L("После сдачи","Після здачі"),r=>[usd(r.half.after_monthly),`× ${r.half.after_months} ${L("мес.","міс.")} · ${r.half.after_rate}% ${L("годовых","річних")}`]],[L("Общая стоимость","Загальна вартість"),r=>[usd(r.half.total),r.half.overpay?`${L("переплата","переплата")} ${usd(r.half.overpay)}`:""]]);
       const headH=rows.length>1?96:0,rowH=rows.length===1?112:104,H=headH+params.length*rowH;
       presRound(ctx,x,y,w,H,26);ctx.fill();ctx.restore();
@@ -10614,7 +10638,9 @@ function nbPosMap(units){
 // Строки таблицы оплаты — только варианты, которые выбрал менеджер
 function nbPaymentFor(u, plan, vs, withFull){
   const rows = vs.map(x => { const k = nbCalcUnit(u, plan, x); if(!k) return null;
-    return {pct:Math.round(k.pct || 0), first:Math.round(k.first), disc:k.disc > 0 ? Math.round(k.disc) : null, disc_pct:k.disc > 0 ? nbFirstDisc(plan).pct || null : null, months:k.months || null, ...(k.reno > 0 ? {reno:Math.round(k.reno)} : {}), monthly:k.monthly != null ? Math.round(k.monthly) : null, total:Math.round(k.price - (k.disc || 0) + (k.diff || k.grace ? k.interest : 0)),
+    return {pct:Math.round(k.pct || 0), first:Math.round(k.first), disc:k.disc > 0 ? Math.round(k.disc) : null, disc_pct:k.disc > 0 ? nbFirstDisc(plan).pct || null : null, months:k.months || null, ...(k.reno > 0 ? {reno:Math.round(k.reno)} : {}), monthly:k.monthly != null ? Math.round(k.monthly) : null, total:Math.round(k.price - (k.disc || 0) + (k.diff || k.grace ? k.interest : 0)
+      // Кадор, остаток под 9% равными платежами: общая сумма — вместе с процентами
+      + (!k.diff && !k.grace && Number(x.annual_rate) > 0 && k.monthly > 0 && k.months && String(u.unit_key || "").startsWith("kd|") ? k.first + k.monthly * k.months - k.price + (k.disc || 0) : 0)),
       rate:Number(x.annual_rate) || null, until:x.until ? String(x.until).slice(0, 10) : null,
       // убывающий платёж: для полного графика в презентации (остаток, срок, ставка)
       ...(k.diff ? {diff:true, monthly_last:Math.round(k.monthly_last), interest:Math.round(k.interest), rest:Math.round(k.rest * 100) / 100} : {}),
@@ -10625,6 +10651,15 @@ function nbPaymentFor(u, plan, vs, withFull){
   const reno = Math.max(0, ...rows.map(r => r.reno || 0));
   return rows.length || full != null ? {rows, ...(full != null ? {full, full_disc:resale ? null : nbFullDisc(plan) || null, ...(reno && !resale ? {full_reno:full + reno} : {})} : {})} : null;
 }
+// Ремонт конкретной квартиры (Кадор: в одном доме есть квартиры с ремонтом и без). Тип — из пометки прайса «Ремонт: стандарт + …»;
+// наполнение (текст и фото) — meta.reno_types {base, std, prem}. Тип не указан или другой («тип 6») — просто «з ремонтом», без наполнения.
+const nbUnitReno = (u, meta) => {
+  if(!meta?.kadorr) return meta?.renovation ? {} : null;
+  if(u.unit_key ? !String(u.unit_key).startsWith("kd|r|") : u.condition !== "reno") return null;
+  const t = ((String(u.note || "").match(/Ремонт:\s*(базов|стандарт|прем)/i) || [])[1] || "").toLowerCase();
+  const k = t === "базов" ? "base" : t === "стандарт" ? "std" : t === "прем" ? "prem" : null;
+  return (k && meta.reno_types?.[k]) || {};
+};
 // Квартира → объект презентации. Названия ЖК, застройщика и адреса нет — только район, дом, этаж, площадь
 // и расчёт рассрочки ТОЛЬКО по вариантам, которые выбрал менеджер (vs), таблицей.
 function nbUnitToItem(u, source, vs, lang, {full=false, pos=null}={}){
@@ -10646,15 +10681,20 @@ function nbUnitToItem(u, source, vs, lang, {full=false, pos=null}={}){
   const office = u.property_type === "commercial" && /офис|офіс/i.test(String(u.note || ""));
   const roomsTxt = office ? L("Офис","Офіс") : u.property_type === "commercial" ? L("Коммерческое помещение","Комерційне приміщення") : u.rooms == null ? L("Квартира","Квартира") : u.rooms === 0 ? L("Студия","Студія") : `${u.rooms}-${L("комнатная квартира","кімнатна квартира")}`;
   const house = nbUnitSection(u, source.meta), queue = nbRuleOf(u, source.meta)?.hide ? null : nbQueueShow(nbUnitQueue(u, source.meta));
+  const uReno = u.property_type === "commercial" ? null : nbUnitReno(u, source.meta), kdReno = source.meta?.kadorr ? uReno : null;
   const desc = [plan.client_text,
-    [queue && `${L("Очередь","Черга")} ${queue}`, house && `${nbSectionWord(source.meta) ? L("Секция","Секція") : L("Дом","Будинок")} ${house}`, u.floor != null && `${u.floor} ${L("этаж","поверх")}`, u.area && `${u.area} м²`, u.price_m2 && `${nbUsd(u.price_m2)}/м²`].filter(Boolean).join(" · ")].filter(Boolean).join("\n\n");
+    [queue && `${L("Очередь","Черга")} ${queue}`, house && `${nbSectionWord(source.meta) ? L("Секция","Секція") : L("Дом","Будинок")} ${house}`, u.floor != null && `${u.floor} ${L("этаж","поверх")}`, u.area && `${u.area} м²`, u.price_m2 && `${nbUsd(u.price_m2)}/м²`].filter(Boolean).join(" · "),
+    // ремонт — последним блоком: по его заголовку PDF выносит наполнение на отдельную страницу (presRenoOf)
+    kdReno && (kdReno.text ? `${L("Квартира с ремонтом","Квартира з ремонтом")} «${kdReno.name}»\n${kdReno.text}` : L("Квартира с ремонтом от застройщика.","Квартира з ремонтом від забудовника."))].filter(Boolean).join("\n\n");
   // преимущества — только по выбранным вариантам, чтобы не обещать клиенту условий, которых нет в расчёте
   const firsts = [...new Set(vs.map(x => Number(x.first_pct)).filter(n => n > 0))], terms = [...new Set(vs.map(x => nbMonthsUntil(x.until) ?? Number(x.months)).filter(n => n > 0))];
   const adv = [firsts.length && `${L("Первый взнос","Перший внесок")} ${firsts.length > 1 ? L("от ","від ") : ""}${Math.min(...firsts)}%`, terms.length && `${L("Рассрочка","Розстрочка")} ${terms.length > 1 ? L("до ","до ") : ""}${Math.max(...terms)} ${L("мес.","міс.")}`,
     vs.some(x => !Number(x.markup_m2) && !Number(x.markup_pct) && !Number(x.annual_rate) && (x.months || x.until)) && L("Без удорожания","Без подорожчання"), L("Новостройка","Новобудова")].filter(Boolean);
   // meta.pres_hide_renders / pres_hide_plans — не показывать в презентации визуализации / планировки ЖК (данные не удаляются)
   const hideR = !!source.meta?.pres_hide_renders, hideP = !!source.meta?.pres_hide_plans;
-  const photos = hideR ? [] : (source.meta?.media?.renders || []).filter(x => !x.off && x.url).map(x => x.url).slice(0, 10);
+  const photos0 = hideR ? [] : (source.meta?.media?.renders || []).filter(x => !x.off && x.url).map(x => x.url);
+  // фото типа ремонта — сразу после первого фото дома
+  const photos = [...photos0.slice(0, 1), ...(kdReno?.photos || []), ...photos0.slice(1)].slice(0, 10);
   // план квартиры: с сайта застройщика (site_plans) или по ключу квартиры (unit_plans.by_key: контур на плане этажа +
   // чёткий план квартиры hq; floor_only — плана квартиры нет, показываем только этаж, без выреза)
   const bk = source.meta?.unit_plans?.by_key?.[u.unit_key];
@@ -10665,11 +10705,11 @@ function nbUnitToItem(u, source, vs, lang, {full=false, pos=null}={}){
     if(rv){ if(rv.full_reno != null){ rv.full = rv.full_reno; delete rv.full_reno; } payment.reno = rv; payment.reno_sum = Math.round(renoM2 * (Number(u.area) || 0)); payment.reno_m2 = renoM2; } }
   // для истории клиента (только команде, клиенту не уходит): какая квартира какого ЖК предложена
   const nb_hist = `🏗 ${source.title} — № ${u.unit_no}${house ? `, ${nbSectionWord(source.meta) ? L("секция","секція") : L("дом","будинок")} ${house}` : ""}${u.floor != null ? `, ${u.floor} ${L("эт.","пов.")}` : ""}, ${roomsTxt.toLowerCase()}, ${u.area} м², ${nbUsd(c?.base ?? u.total_price)}`;
-  return {own:false, nbUnit:true, nb_unit_id:u.id, nb_hist, title:`${roomsTxt}, ${u.area} м²`, price:Math.round((c?.base ?? Number(u.total_price)) || 0) || null, currency:"USD", district:source.meta?.district || null, city:source.meta?.city || null,
+  return {own:false, nbUnit:true, nb_unit_id:u.id, nb_hist, title:`${roomsTxt}, ${u.area} м²${kdReno ? L(", с ремонтом",", з ремонтом") : ""}`, price:Math.round((c?.base ?? Number(u.total_price)) || 0) || null, currency:"USD", district:source.meta?.district || null, city:source.meta?.city || null,
     rooms:u.property_type === "commercial" ? null : u.rooms, area:u.area, floor:u.floor, description:desc, photo_urls:photos, main_photo_url:photos[0] || null,
     // есть планировка квартиры с сайта — план этажа целиком не нужен (он показывается с выделенной квартирой)
     layout:flat_plan || hideP ? null : (nbUnitPlanFor(u, source.meta, pos) || nbCardPlanFor(u, source.meta) || nbLayoutFor(u, source.meta?.media)), flat_plan, payment,
-    advantages:adv, condition:renoM2 ? L("Новостройка · ремонт от застройщика по желанию","Новобудова · ремонт від забудовника за бажанням") : source.meta?.renovation ? L("Новостройка с ремонтом","Новобудова з ремонтом") : L("Новостройка","Новобудова"), property_type:office ? L("Офис в бизнес-центре","Офіс у бізнес-центрі") : u.property_type === "commercial" ? L("Коммерческое помещение","Комерційне приміщення") : L("Квартира в новостройке","Квартира в новобудові"), contact_name:"", contact_phone:""};
+    advantages:adv, condition:renoM2 ? L("Новостройка · ремонт от застройщика по желанию","Новобудова · ремонт від забудовника за бажанням") : uReno ? L("Новостройка с ремонтом","Новобудова з ремонтом") + (kdReno?.name ? ` «${kdReno.name}»` : "") : L("Новостройка","Новобудова"), property_type:office ? L("Офис в бизнес-центре","Офіс у бізнес-центрі") : u.property_type === "commercial" ? L("Коммерческое помещение","Комерційне приміщення") : L("Квартира в новостройке","Квартира в новобудові"), contact_name:"", contact_phone:""};
 }
 // Объект презентации новостройки → вид клиентской страницы (как в публичной подборке): для «👁 Смотреть»
 const nbPreviewOf = (it) => it && ({title:it.title, price:it.price, currency:it.currency || "USD", city:it.city, district:it.district, rooms:it.rooms, area:it.area, floor:it.floor,
