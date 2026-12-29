@@ -11077,13 +11077,14 @@ function NbUnitsPanel({source, lang, prefer, isAdmin, currentProfile, agencyName
       </div>
       <small className="muted">{tr(lang,"Найдено")}: {rows.length} {tr(lang,"из")} {typeUnits.length}</small>
       {note && <div className="feedSrcCheck ok">{note}</div>}
-      <div className="nbUnits">{rows.slice(0, limit).map(({u, c}) => { const hist = u.price_history || []; const last = hist[hist.length - 1];
+      <div className="nbUnits">{rows.slice(0, limit).map(({u, c}) => { const last = (u.price_history || []).slice(-1)[0];
         return <div key={u.id} className="nbUnit">
           <div className="nbUnitHead"><b>№ {u.unit_no}</b><span style={{display:"flex", gap:4, flexWrap:"wrap"}}>
             {nbFullOnly(u) && <span className="nbStatus busy" title={u.note}>{tr(lang,"Только 100%")}</span>}
             {nbUnitPromos(u, source.meta).map((p, i) => <span key={"p" + i} className="nbStatus" title={p.text} style={{background:"#F5C518", color:"#0B0B0C"}}>🔥 {p.label || tr(lang,"Акция")}</span>)}
             {!firstImport && u.first_seen_at && Date.parse(u.first_seen_at) > week && <span className="nbStatus">{tr(lang,"новая")}</span>}
-            {last && Date.parse(last.at) > week && <span className={cn("nbStatus", last.to > last.from && "busy")}>{last.to > last.from ? "↑" : "↓"} {nbUsd(last.from)}</span>}</span></div>
+            {/* старую цену не показываем; метка — только если квартира подешевела */}
+            {last && Date.parse(last.at) > week && Number(last.to) > 0 && Number(last.to) < Number(last.from) && <span className="nbStatus">{tr(lang,"дешевле на")} {nbUsd(last.from - last.to)}</span>}</span></div>
           {nbUnitPromos(u, source.meta).map((p, i) => <small key={"pt" + i} style={{display:"block", color:"#B45309"}}>🔥 {p.text}</small>)}
           <div className="nbUnitFacts">{[nbQueueShow(nbUnitQueue(u, source.meta)) && source.meta?.queue_rules?.length && !nbRuleOf(u, source.meta)?.hide && `${nbUnitQueue(u, source.meta)} ${tr(lang,"очередь")}`, nbUnitSection(u, source.meta) && `${tr(lang,"Секция")} ${nbUnitSection(u, source.meta)}`, u.floor != null && `${u.floor} ${tr(lang,"эт.")}`, u.rooms != null && u.property_type !== "commercial" && (u.rooms === 0 ? tr(lang,"студия") : `${u.rooms} ${tr(lang,"комн.")}`), u.area && `${u.area} м²`, u.price_m2 && `${nbUsd(u.price_m2)}/м²`].filter(Boolean).join(" · ")}</div>
           <div className="nbUnitCalc">
@@ -11151,7 +11152,7 @@ Object.assign(uiCalendar.uk, {"Любая":"Будь-яка", "Рассрочк�
   "В шахматках ЖК сейчас нет свободных коммерческих помещений.":"У шахматках ЖК зараз немає вільних комерційних приміщень.",
   "С ремонтом":"З ремонтом", "Ремонт":"Ремонт", "Можно с ремонтом":"Можна з ремонтом", "Ремонт от застройщика":"Ремонт від забудовника",
   "новая":"нова", "Цена":"Ціна", "В рассрочку":"У розстрочку", "В месяц":"На місяць", "Отправить клиенту":"Надіслати клієнту", "Показать ещё":"Показати ще", "секция":"секція", "студия":"студія", "Студия":"Студія", "далее":"далі", "итого":"разом", "При 100% оплате":"При 100% оплаті",
-  "годовых":"річних", "годовых на остаток, платёж уменьшается":"річних на залишок, платіж зменшується", "до":"до", "Без условий":"Без умов", "по дате":"за датою", "Рассрочка от, мес":"Розстрочка від, міс", "Первый взнос до, %":"Перший внесок до, %", "Например: удорожание считается от цены м² в шахматке; акции не суммируются":"Наприклад: подорожчання рахується від ціни м² у шахматці; акції не сумуються"});
+  "дешевле на":"дешевше на", "годовых":"річних", "годовых на остаток, платёж уменьшается":"річних на залишок, платіж зменшується", "до":"до", "Без условий":"Без умов", "по дате":"за датою", "Рассрочка от, мес":"Розстрочка від, міс", "Первый взнос до, %":"Перший внесок до, %", "Например: удорожание считается от цены м² в шахматке; акции не суммируются":"Наприклад: подорожчання рахується від ціни м² у шахматці; акції не сумуються"});
 Object.assign(uiCalendar.en, {"Любая":"Any", "Рассрочка и наличие":"Installments & availability", "Варианты рассрочки":"Installment options", "Вариант":"Option", "по умолчанию":"default", "Или до даты (сдача дома)":"Or until date (completion)", "Удорожание, $ за м²":"Markup, $ per m²", "Удорожание, % к цене":"Markup, % of price",
   "% годовых на остаток":"Annual % on balance", "Скидки и как считать":"Discounts & how to calculate", "Наличие квартир":"Availability", "Сам раз в неделю из Google Диска":"Weekly from Google Drive", "Загружаю файлом":"I upload a file", "Загрузить шахматку / прайс (Excel)":"Upload price list (Excel)",
   "Сохранить и пересчитать":"Save and recalculate", "Обновить наличие сейчас":"Update availability now", "Наличие и рассрочка":"Availability & installments", "свободных":"available", "обновлено":"updated", "В рассрочку":"With installments", "В месяц":"Monthly", "Отправить клиенту":"Send to client",
